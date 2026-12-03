@@ -26,9 +26,17 @@ const [questionBank, knowledge] = await Promise.all([
 ]);
 
 const associations = new Map();
+const knowledgePoints = [];
 for (const [partIndex, part] of knowledge.parts.entries()) {
   for (const [themeIndex, theme] of part.themes.entries()) {
     for (const [pointIndex, point] of theme.points.entries()) {
+      knowledgePoints.push({
+        id: point.id,
+        part: part.name,
+        theme: theme.name,
+        point: point.prompt,
+        text: point.text,
+      });
       for (const id of point.questionIds || []) {
         if (!associations.has(id)) associations.set(id, []);
         associations.get(id).push({
@@ -101,6 +109,7 @@ const data = {
   exportedAt: backup.exportedAt,
   counts: backup.counts,
   missing,
+  knowledgePoints,
   questions,
 };
 await fs.writeFile(path.join(here, 'data.js'), 'window.WRONG_WORKBENCH_DATA = ' + JSON.stringify(data).replaceAll('<', '\\u003c') + ';\n', 'utf8');

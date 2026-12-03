@@ -8,7 +8,7 @@
 
   const questions = data.questions;
   const byId = new Map(questions.map(q => [q.id, q]));
-  const storageKey = `wrong-workbench:v1:${data.exportedAt}`;
+  const storageKey = 'wrong-workbench:v1';
   const stored = loadStored();
   const progress = stored.progress || {};
   const drafts = new Map();
@@ -30,7 +30,13 @@
 
   function loadStored() {
     try {
-      const value = JSON.parse(localStorage.getItem(storageKey) || '{}');
+      let raw = localStorage.getItem(storageKey);
+      if (!raw) {
+        const legacyKeys = Object.keys(localStorage).filter(key => key.startsWith(`${storageKey}:`)).sort().reverse();
+        raw = legacyKeys.length ? localStorage.getItem(legacyKeys[0]) : null;
+        if (raw) localStorage.setItem(storageKey, raw);
+      }
+      const value = JSON.parse(raw || '{}');
       return value && typeof value === 'object' ? value : {};
     } catch { return {}; }
   }
@@ -64,17 +70,20 @@
     const parts = [];
     const themesByPart = new Map();
     for (const q of questions) {
-      if (!themesByPart.has(q.part)) { parts.push(q.part); themesByPart.set(q.part, new Map()); }
-      const themes = themesByPart.get(q.part);
-      themes.set(q.theme, (themes.get(q.theme) || 0) + 1);
+      for (const card of q.knowledge) {
+        if (!themesByPart.has(card.part)) { parts.push(card.part); themesByPart.set(card.part, new Map()); }
+        const themes = themesByPart.get(card.part);
+        if (!themes.has(card.theme)) themes.set(card.theme, new Set());
+        themes.get(card.theme).add(q.id);
+      }
     }
     let html = `<button class="subject-button ${state.part === '全部' ? 'active' : ''}" data-part="全部" type="button"><span>全部错题</span><span>${questions.length}</span></button>`;
     for (const part of parts) {
       const themes = themesByPart.get(part);
-      const count = [...themes.values()].reduce((a, b) => a + b, 0);
+      const count = new Set([...themes.values()].flatMap(ids => [...ids])).size;
       html += `<div class="subject-group"><button class="subject-button ${state.part === part && state.theme === '全部' ? 'active' : ''}" data-part="${esc(part)}" type="button"><span>${esc(part)}</span><span>${count}</span></button><div class="theme-items">`;
-      for (const [theme, themeCount] of themes) {
-        html += `<button class="theme-button ${state.part === part && state.theme === theme ? 'active' : ''}" data-part="${esc(part)}" data-theme="${esc(theme)}" type="button"><span>${esc(theme)}</span><span>${themeCount}</span></button>`;
+      for (const [theme, ids] of themes) {
+        html += `<button class="theme-button ${state.part === part && state.theme === theme ? 'active' : ''}" data-part="${esc(part)}" data-theme="${esc(theme)}" type="button"><span>${esc(theme)}</span><span>${ids.size}</span></button>`;
       }
       html += '</div></div>';
     }
@@ -83,21 +92,19 @@
     const options = state.part === '全部' ? [] : [...(themesByPart.get(state.part)?.keys() || [])];
     themeSelect.innerHTML = '<option value="全部">全部专题</option>' + options.map(theme => `<option value="${esc(theme)}">${esc(theme)}</option>`).join('');
     themeSelect.value = state.theme;
-    const points = state.theme === '全部' ? [] : [...new Set(questions.filter(q => q.part === state.part && q.theme === state.theme).map(q => q.point))];
+    const points = state.theme === '全部' ? [] : [...new Set(questions.flatMap(q => q.knowledge.filter(card => card.part === state.part && card.theme === state.theme).map(card => card.point)))];
     const pointSelect = $('#point-filter');
     pointSelect.innerHTML = '<option value="全部">全部知识点</option>' + points.map(point => `<option value="${esc(point)}">${esc(point)}</option>`).join('');
     pointSelect.value = state.point;
   }
 
   function matches(q) {
-    if (state.part !== '全部' && q.part !== state.part) return false;
-    if (state.theme !== '全部' && q.theme !== state.theme) return false;
-    if (state.point !== '全部' && q.point !== state.point) return false;
+    if (state.part !== '全部' && !q.knowledge.some(card => card.part === state.part && (state.theme === '全部' || card.theme === state.theme) && (state.point === '全部' || card.point === state.point))) return false;
     if (state.status !== 'all' && statusOf(q) !== state.status) return false;
     if (state.kind === 'single' && isMulti(q)) return false;
     if (state.kind === 'multi' && !isMulti(q)) return false;
     if (state.search) {
-      const haystack = [q.label, q.part, q.theme, q.point, q.stem, ...q.options.map(option => option.text)].join(' ').toLocaleLowerCase('zh-CN');
+      const haystack = [q.label, q.stem, ...q.options.map(option => option.text), ...q.knowledge.flatMap(card => [card.part, card.theme, card.point])].join(' ').toLocaleLowerCase('zh-CN');
       if (!haystack.includes(state.search)) return false;
     }
     return true;
@@ -125,6 +132,41 @@
     }).join('') : '<div class="empty-list">没有符合条件的题目。<br>试试清空搜索或切换筛选条件。</div>';
     renderQuestion();
   }
+
+  window.wrongWorkbenchOpenQuestion = id => {
+    if (!byId.has(id)) return false;
+    state.part = '全部';
+    state.theme = '全部';
+    state.point = '全部';
+    state.status = 'all';
+    state.kind = 'all';
+    state.search = '';
+    state.selectedId = id;
+    $('#search-input').value = '';
+    $('#status-filter').value = 'all';
+    $('#kind-filter').value = 'all';
+    renderTree(); renderPath(); renderList();
+    $('#question-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return true;
+  };
+
+  window.wrongWorkbenchOpenKnowledge = (part, theme, point, id) => {
+    const question = byId.get(id);
+    if (!question || !question.knowledge.some(card => card.part === part && card.theme === theme && card.point === point)) return false;
+    state.part = part;
+    state.theme = theme;
+    state.point = point;
+    state.status = 'all';
+    state.kind = 'all';
+    state.search = '';
+    state.selectedId = id;
+    $('#search-input').value = '';
+    $('#status-filter').value = 'all';
+    $('#kind-filter').value = 'all';
+    renderTree(); renderPath(); renderList();
+    $('#question-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return true;
+  };
 
   function renderQuestion() {
     const panel = $('#question-panel');
@@ -216,7 +258,7 @@
     if (!file) return;
     try {
       const imported = JSON.parse(await file.text());
-      if (imported.format !== 'wrong-workbench-progress' || !imported.progress || imported.sourceExportedAt !== data.exportedAt) throw new Error('文件不是当前备份对应的复习记录');
+      if (imported.format !== 'wrong-workbench-progress' || !imported.progress) throw new Error('文件不是错题工作台的复习记录');
       for (const [id, value] of Object.entries(imported.progress)) {
         if (byId.has(id) && Array.isArray(value.attempts)) progress[id] = { attempts: value.attempts.filter(attempt => typeof attempt.selected === 'string' && typeof attempt.correct === 'boolean') };
       }

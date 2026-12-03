@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="styles.css">
   <script defer src="data.js"></script>
   <script defer src="app.js"></script>
+  <script defer src="knowledge.js"></script>
 </head>
 <body>
   <header class="topbar">
@@ -20,7 +21,7 @@
     </a>
     <nav class="topnav" aria-label="主导航">
       <a href="#top">总览</a>
-      <a href="#workspace">知识模块</a>
+      <a href="#knowledge-index">知识点索引</a>
       <a href="#workspace" id="nav-all-questions">全部题目</a>
     </nav>
     <div class="top-actions">
@@ -43,6 +44,7 @@
         </div>
         <div class="hero-actions">
           <a class="primary-button" href="#workspace">开始重做 <span aria-hidden="true">→</span></a>
+          <a class="hero-knowledge-link" href="#knowledge-index">查看错题知识点</a>
           <span class="hero-source" id="hero-source"></span>
         </div>
       </div>
@@ -58,6 +60,24 @@
         </div>
         <div class="floating-tag tag-two">史纲 / 抗日战争</div>
       </div>
+    </section>
+
+    <section class="knowledge-index" id="knowledge-index" aria-labelledby="knowledge-index-title">
+      <div class="knowledge-index-head">
+        <div>
+          <p class="section-kicker">KNOWLEDGE INDEX</p>
+          <h2 id="knowledge-index-title">错题涉及的知识点</h2>
+          <p>按学科与专题查知识卡。错题涉及的知识点标出题号，点击即可重做。</p>
+        </div>
+        <div class="knowledge-index-count"><strong id="knowledge-point-count">—</strong><span>个知识点涉及当前错题</span></div>
+      </div>
+      <div class="knowledge-index-controls">
+        <label class="search-wrap knowledge-search"><span aria-hidden="true">⌕</span><input id="knowledge-search" type="search" placeholder="搜索知识点、内容或题号" aria-label="搜索知识点"></label>
+        <div class="knowledge-scope-tabs" id="knowledge-scope-tabs" aria-label="知识点范围"></div>
+        <div class="knowledge-part-tabs" id="knowledge-part-tabs" aria-label="按学科筛选知识点"></div>
+      </div>
+      <p class="knowledge-index-summary" id="knowledge-index-summary"></p>
+      <div class="knowledge-groups" id="knowledge-groups"></div>
     </section>
 
     <section class="workspace" id="workspace" aria-labelledby="workspace-title">
@@ -130,7 +150,7 @@
     </section>
   </main>
 
-  <footer class="footer"><span>我的错题一页纸</span><span>依据 2026-12-03 18:39 做题备份生成 · 本地复习进度独立保存</span></footer>
+  <footer class="footer"><span>我的错题一页纸</span><span>依据 2026-12-03 19:45 做题备份生成 · 本地复习进度独立保存</span></footer>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>
 </html>
