@@ -1,6 +1,7 @@
 (() => {
   'use strict';
   const data = window.WRONG_WORKBENCH_DATA;
+  const guide = window.WRONG_WORKBENCH_GUIDE || {};
   if (!data?.questions?.length) return;
 
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -41,8 +42,20 @@
     if (state.scope === 'affected' && !card.questions.length) return false;
     if (state.part !== '全部' && state.part !== card.part) return false;
     if (!state.query) return true;
-    const text = [card.part, card.theme, card.point, card.text, ...card.questions.flatMap(question => [question.label, question.stem])].join(' ').toLocaleLowerCase('zh-CN');
+    const note = guide[card.id] || {};
+    const text = [card.part, card.theme, card.point, card.text, note.pages, note.lesson, note.pitfall, ...card.questions.flatMap(question => [question.label, question.stem])].join(' ').toLocaleLowerCase('zh-CN');
     return text.includes(state.query);
+  }
+
+  function questionAnalysis(question) {
+    const options = question.options.map(option => {
+      const correct = question.answer.includes(option.letter);
+      const selected = question.previousAnswer.includes(option.letter);
+      const mark = correct ? selected ? '正确选中' : '上次漏选' : selected ? '上次误选' : '排除';
+      return `<li class="${correct ? 'is-correct' : selected ? 'is-mistake' : ''}"><b>${escapeHtml(option.letter)}.</b> ${escapeHtml(option.text)} <span>${mark}</span></li>`;
+    }).join('');
+    const explanation = String(question.explanation || '').split(/\n+/).filter(Boolean).map(line => `<p>${escapeHtml(line)}</p>`).join('');
+    return `<details class="knowledge-question-analysis"><summary><span class="analysis-label">${escapeHtml(question.label)} · ${String(question.kind).includes('多') || question.answer.length > 1 ? '多选' : '单选'}</span><span class="analysis-stem-preview">${escapeHtml(question.stem)}</span></summary><div class="analysis-question-body"><p class="analysis-stem-full">${escapeHtml(question.stem)}</p><ol class="analysis-option-list">${options}</ol><p class="analysis-answer-compare">原备份作答 <b>${escapeHtml(question.previousAnswer || '未记录')}</b>　标准答案 <b>${escapeHtml(question.answer)}</b></p><h6>题库原解析</h6>${explanation || '<p>原题库暂无解析。</p>'}${question.oldNote ? `<h6>旧错因记录</h6><p>${escapeHtml(question.oldNote)}</p>` : ''}<button class="knowledge-review-button" type="button" data-open-question="${escapeHtml(question.id)}">前往重做此题 →</button></div></details>`;
   }
 
   function render() {
@@ -68,10 +81,12 @@
         html += `<div class="knowledge-theme-group"><div class="knowledge-theme-heading"><h4>${escapeHtml(theme)}</h4><span>${themeCards.length} 个知识点</span></div><div class="knowledge-index-grid">`;
         for (const card of themeCards) {
           const index = cards.indexOf(card);
-          const long = card.text.length > 240;
           const chips = card.questions.map(question => `<button type="button" class="knowledge-question-chip" data-card="${index}" data-question="${escapeHtml(question.id)}" title="重做 ${escapeHtml(question.label)}">${escapeHtml(question.label)}</button>`).join('');
-          const relation = card.questions.length ? `<p class="knowledge-linked-label">涉及的错题</p><div class="knowledge-question-links">${chips}</div><button class="knowledge-review-button" type="button" data-review="${index}">重做这一知识点的错题 <span aria-hidden="true">→</span></button>` : '<p class="knowledge-no-link">当前备份没有错题关联；这不代表已经掌握。</p>';
-          html += `<article class="knowledge-point-card"><div class="knowledge-point-top"><span>${escapeHtml(card.part)} / ${escapeHtml(card.theme)}</span><b>${card.questions.length ? `${card.questions.length} 道错题` : '暂无关联错题'}</b></div><h5>${escapeHtml(card.point)}</h5><div class="knowledge-point-text ${long ? 'clamped' : ''}" id="knowledge-text-${index}">${escapeHtml(card.text)}</div>${long ? `<button class="knowledge-expand" type="button" data-expand="${index}" aria-expanded="false">展开知识内容 ↓</button>` : ''}<div class="knowledge-card-divider"></div>${relation}</article>`;
+          const note = guide[card.id] || {};
+          const relation = card.questions.length ? `<p class="knowledge-linked-label">第一步 · 重做本知识点错题</p><div class="knowledge-question-links">${chips}</div><button class="knowledge-review-button" type="button" data-review="${index}">按模块开始重做 <span aria-hidden="true">→</span></button>` : '<p class="knowledge-no-link">当前备份没有错题关联；这不代表已经掌握。</p>';
+          const lecture = `<details class="knowledge-lecture"><summary>第二步 · 看知识链与易混辨析 <span aria-hidden="true">↓</span></summary><div class="knowledge-lecture-body"><p class="book-page">肖秀荣《2027 考研政治背诵手册》· ${escapeHtml(note.pages || '请按本专题查找')}（PDF 页）</p><h6>考点怎么串起来</h6><p>${escapeHtml(note.lesson || card.text)}</p><h6>易混点怎么辨</h6><p>${escapeHtml(note.pitfall || '结合下列题目原解析辨认题干的限定词。')}</p><details class="original-note"><summary>原工作台知识卡</summary><p>${escapeHtml(card.text)}</p></details></div></details>`;
+          const analyses = card.questions.length ? `<details class="knowledge-analysis-list"><summary>第三步 · 对照完整原题与题库解析（${card.questions.length} 道）</summary><div class="knowledge-analysis-body">${card.questions.map(questionAnalysis).join('')}</div></details>` : '';
+          html += `<article class="knowledge-point-card"><div class="knowledge-point-top"><span>${escapeHtml(card.part)} / ${escapeHtml(card.theme)}</span><b>${card.questions.length ? `${card.questions.length} 道错题` : '暂无关联错题'}</b></div><h5>${escapeHtml(card.point)}</h5><div class="knowledge-card-divider"></div>${relation}${lecture}${analyses}</article>`;
         }
         html += '</div></div>';
       }
@@ -97,12 +112,10 @@
     render();
   });
   $('#knowledge-groups').addEventListener('click', event => {
-    const expand = event.target.closest('button[data-expand]');
-    if (expand) {
-      const text = $(`#knowledge-text-${expand.dataset.expand}`);
-      const open = text.classList.toggle('clamped');
-      expand.setAttribute('aria-expanded', String(!open));
-      expand.textContent = open ? '展开知识内容 ↓' : '收起知识内容 ↑';
+    const openQuestion = event.target.closest('button[data-open-question]');
+    if (openQuestion) {
+      const question = data.questions.find(item => item.id === openQuestion.dataset.openQuestion);
+      if (question) window.wrongWorkbenchOpenKnowledge?.(question.part, question.theme, question.point, question.id);
       return;
     }
     const chip = event.target.closest('button[data-question]');
