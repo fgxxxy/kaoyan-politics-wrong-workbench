@@ -1,0 +1,284 @@
+(() => {
+  'use strict';
+  const data = window.WRONG_WORKBENCH_DATA;
+  if (!data || !Array.isArray(data.questions)) {
+    document.body.innerHTML = '<p style="padding:40px">题目数据未加载。请确认 index.html、app.js 和 data.js 在同一文件夹。</p>';
+    return;
+  }
+
+  const questions = data.questions;
+  const byId = new Map(questions.map(q => [q.id, q]));
+  const storageKey = `wrong-workbench:v1:${data.exportedAt}`;
+  const stored = loadStored();
+  const progress = stored.progress || {};
+  const drafts = new Map();
+  const revealed = new Set();
+  const state = { part: '全部', theme: '全部', point: '全部', status: 'all', kind: 'all', search: '', selectedId: questions[0]?.id || null };
+  let visible = questions;
+  let toastTimer;
+
+  const $ = selector => document.querySelector(selector);
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+  const sorted = value => [...new Set(String(value || '').replace(/[^A-E]/g, '').split(''))].sort().join('');
+  const isMulti = q => q.kind.includes('多项');
+  const statusOf = q => {
+    const attempts = progress[q.id]?.attempts || [];
+    if (!attempts.length) return 'unseen';
+    return attempts.at(-1).correct ? 'correct' : 'wrong';
+  };
+  const statusText = { unseen: '未重做', wrong: '仍需巩固', correct: '本次做对' };
+
+  function loadStored() {
+    try {
+      const value = JSON.parse(localStorage.getItem(storageKey) || '{}');
+      return value && typeof value === 'object' ? value : {};
+    } catch { return {}; }
+  }
+  function save() {
+    try { localStorage.setItem(storageKey, JSON.stringify({ progress })); }
+    catch { toast('浏览器未允许保存进度，请导出复习记录。'); }
+  }
+  function toast(message) {
+    const node = $('#toast');
+    node.textContent = message;
+    node.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => node.classList.remove('show'), 3300);
+  }
+
+  function renderStats() {
+    const reviewed = questions.filter(q => (progress[q.id]?.attempts || []).length).length;
+    const mastered = questions.filter(q => statusOf(q) === 'correct').length;
+    $('#hero-wrong').textContent = questions.length;
+    $('#hero-reviewed').textContent = reviewed;
+    $('#hero-mastered').textContent = mastered;
+    $('#sidebar-total').textContent = questions.length;
+    const date = new Date(data.exportedAt);
+    const formatted = Number.isNaN(date.getTime()) ? data.exportedAt : new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(date);
+    $('#header-date').textContent = `备份 ${formatted}`;
+    $('#hero-source').textContent = `来自 ${formatted} 的做题备份 · 共做 ${data.counts.done} 道`;
+    $('.footer span:last-child').textContent = `依据 ${formatted} 做题备份生成 · 本地复习进度独立保存`;
+  }
+
+  function renderTree() {
+    const parts = [];
+    const themesByPart = new Map();
+    for (const q of questions) {
+      if (!themesByPart.has(q.part)) { parts.push(q.part); themesByPart.set(q.part, new Map()); }
+      const themes = themesByPart.get(q.part);
+      themes.set(q.theme, (themes.get(q.theme) || 0) + 1);
+    }
+    let html = `<button class="subject-button ${state.part === '全部' ? 'active' : ''}" data-part="全部" type="button"><span>全部错题</span><span>${questions.length}</span></button>`;
+    for (const part of parts) {
+      const themes = themesByPart.get(part);
+      const count = [...themes.values()].reduce((a, b) => a + b, 0);
+      html += `<div class="subject-group"><button class="subject-button ${state.part === part && state.theme === '全部' ? 'active' : ''}" data-part="${esc(part)}" type="button"><span>${esc(part)}</span><span>${count}</span></button><div class="theme-items">`;
+      for (const [theme, themeCount] of themes) {
+        html += `<button class="theme-button ${state.part === part && state.theme === theme ? 'active' : ''}" data-part="${esc(part)}" data-theme="${esc(theme)}" type="button"><span>${esc(theme)}</span><span>${themeCount}</span></button>`;
+      }
+      html += '</div></div>';
+    }
+    $('#subject-tree').innerHTML = html;
+    const themeSelect = $('#theme-filter');
+    const options = state.part === '全部' ? [] : [...(themesByPart.get(state.part)?.keys() || [])];
+    themeSelect.innerHTML = '<option value="全部">全部专题</option>' + options.map(theme => `<option value="${esc(theme)}">${esc(theme)}</option>`).join('');
+    themeSelect.value = state.theme;
+    const points = state.theme === '全部' ? [] : [...new Set(questions.filter(q => q.part === state.part && q.theme === state.theme).map(q => q.point))];
+    const pointSelect = $('#point-filter');
+    pointSelect.innerHTML = '<option value="全部">全部知识点</option>' + points.map(point => `<option value="${esc(point)}">${esc(point)}</option>`).join('');
+    pointSelect.value = state.point;
+  }
+
+  function matches(q) {
+    if (state.part !== '全部' && q.part !== state.part) return false;
+    if (state.theme !== '全部' && q.theme !== state.theme) return false;
+    if (state.point !== '全部' && q.point !== state.point) return false;
+    if (state.status !== 'all' && statusOf(q) !== state.status) return false;
+    if (state.kind === 'single' && isMulti(q)) return false;
+    if (state.kind === 'multi' && !isMulti(q)) return false;
+    if (state.search) {
+      const haystack = [q.label, q.part, q.theme, q.point, q.stem, ...q.options.map(option => option.text)].join(' ').toLocaleLowerCase('zh-CN');
+      if (!haystack.includes(state.search)) return false;
+    }
+    return true;
+  }
+
+  function renderPath() {
+    const bits = ['全部错题'];
+    if (state.part !== '全部') bits.push(state.part);
+    if (state.theme !== '全部') bits.push(state.theme);
+    if (state.point !== '全部') bits.push(state.point);
+    $('#current-path').innerHTML = bits.map((bit, index) => `${index ? '<span>›</span>' : ''}<b>${esc(bit)}</b>`).join('');
+  }
+
+  function renderList(keepCurrent = false) {
+    visible = questions.filter(matches);
+    if (keepCurrent && state.selectedId && !visible.some(q => q.id === state.selectedId)) {
+      const current = byId.get(state.selectedId);
+      if (current) visible = [...visible, current].sort((a, b) => questions.indexOf(a) - questions.indexOf(b));
+    }
+    if (!visible.some(q => q.id === state.selectedId)) state.selectedId = visible[0]?.id || null;
+    $('#result-count').textContent = `${visible.length} 道`;
+    $('#question-list').innerHTML = visible.length ? visible.map(q => {
+      const status = statusOf(q);
+      return `<button class="question-item ${state.selectedId === q.id ? 'active' : ''}" type="button" role="option" aria-selected="${state.selectedId === q.id}" data-id="${esc(q.id)}"><div class="question-item-top"><strong>${esc(q.label)}</strong><span>${isMulti(q) ? '多选' : '单选'}</span></div><div class="question-item-title">${esc(q.stem)}</div><div class="question-item-bottom"><i class="status-dot ${status}"></i><span>${statusText[status]} · ${esc(q.point)}</span></div></button>`;
+    }).join('') : '<div class="empty-list">没有符合条件的题目。<br>试试清空搜索或切换筛选条件。</div>';
+    renderQuestion();
+  }
+
+  function renderQuestion() {
+    const panel = $('#question-panel');
+    const q = byId.get(state.selectedId);
+    if (!q) {
+      panel.innerHTML = '<div class="empty-panel"><strong>没有找到题目</strong><span>选择其他专题或清空筛选条件。</span></div>';
+      return;
+    }
+    const currentIndex = visible.findIndex(item => item.id === q.id);
+    const draft = drafts.get(q.id) || new Set();
+    const showAnswer = revealed.has(q.id);
+    const localAttempts = progress[q.id]?.attempts || [];
+    const latest = localAttempts.at(-1);
+    const kind = isMulti(q) ? '多选' : '单选';
+    const options = q.options.map(option => {
+      const selected = draft.has(option.letter);
+      const correct = showAnswer && q.answer.includes(option.letter);
+      const incorrect = showAnswer && selected && !q.answer.includes(option.letter);
+      const className = ['option-button', selected ? 'selected' : '', correct ? 'correct' : '', incorrect ? 'incorrect' : ''].filter(Boolean).join(' ');
+      const indicator = showAnswer ? `<span class="option-indicator">${correct ? '正确选项' : incorrect ? '你的选择' : ''}</span>` : '';
+      return `<button class="${className}" type="button" data-letter="${esc(option.letter)}" aria-pressed="${selected}" ${showAnswer ? 'disabled' : ''}><span class="option-letter">${esc(option.letter)}</span><span class="option-text">${esc(option.text)}</span>${indicator}</button>`;
+    }).join('');
+    let result = '';
+    if (showAnswer && latest) {
+      result = `<div class="result-banner ${latest.correct ? '' : 'wrong'}"><span class="result-icon">${latest.correct ? '✓' : '↗'}</span><div><strong>${latest.correct ? '这次答对了' : '这次还需巩固'}</strong><p>本次作答 ${esc(latest.selected)} · 标准答案 ${esc(sorted(q.answer))}</p></div></div>`;
+    }
+    const answerActions = showAnswer
+      ? '<button class="submit-button" type="button" data-action="retry">再做一次</button><button class="text-button" type="button" data-action="copy">复制题目</button>'
+      : `<button class="submit-button" type="button" data-action="submit" ${draft.size ? '' : 'disabled'}>提交答案</button><span class="answer-hint">${isMulti(q) ? '可选多项，提交后公布解析' : '请选择一项，提交后公布解析'}</span>`;
+    let analysis = '';
+    if (showAnswer) {
+      const explanation = String(q.explanation).split(/\n+/).map(line => `<p>${esc(line)}</p>`).join('');
+      const oldNote = q.oldNote ? `<div class="personal-note"><strong>旧错因记录</strong>${esc(q.oldNote)}</div>` : '';
+      const cards = q.knowledge.map((card, index) => `<details class="knowledge-card" ${index === 0 ? 'open' : ''}><summary><strong>${esc(card.point)}</strong></summary><p>${esc(card.text)}</p></details>`).join('');
+      analysis = `<section class="analysis-block"><h3>答案与解析</h3><div class="answer-line">标准答案 <strong>${esc(sorted(q.answer))}</strong>　·　原备份所选 <strong>${esc(sorted(q.previousAnswer)) || '未记录'}</strong></div>${explanation}${oldNote}</section><section class="knowledge-block"><h3>关联知识卡</h3>${cards}</section><section class="history-block"><strong>原工作台历史</strong>：做错 ${q.previousWrongCount} 次，做对 ${q.previousRightCount} 次。<br><strong>本网页重做</strong>：${localAttempts.length} 次。原备份记录不会被本网页改写。</section>`;
+    }
+    const nav = `<div class="question-nav"><button class="nav-button" type="button" data-action="previous" ${currentIndex <= 0 ? 'disabled' : ''}>← 上一题</button><span class="answer-hint">${currentIndex + 1} / ${visible.length}</span><button class="next-button" type="button" data-action="next" ${currentIndex < 0 || currentIndex >= visible.length - 1 ? 'disabled' : ''}>下一题 →</button></div>`;
+    panel.innerHTML = `<div class="question-meta"><span class="micro-tag">${esc(q.label)}</span><span class="micro-tag ${isMulti(q) ? 'multi' : 'kind'}">${kind}</span><span class="micro-tag">${esc(q.sourceType || '题库')}</span><span class="question-number">第 ${currentIndex + 1} / ${visible.length} 道</span></div><p class="question-path">${esc(q.part)} / ${esc(q.theme)} / ${esc(q.point)}</p><h3 class="question-stem">${esc(q.stem)}</h3><div class="option-list">${options}</div>${result}<div class="answer-actions">${answerActions}</div>${analysis}${nav}`;
+  }
+
+  function grade() {
+    const q = byId.get(state.selectedId);
+    const draft = drafts.get(q.id);
+    if (!draft?.size || revealed.has(q.id)) return;
+    const selected = sorted([...draft].join(''));
+    const correct = selected === sorted(q.answer);
+    if (!progress[q.id]) progress[q.id] = { attempts: [] };
+    progress[q.id].attempts.push({ selected, correct, at: new Date().toISOString() });
+    revealed.add(q.id);
+    save();
+    renderStats();
+    renderList(true);
+    $('#question-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function navigate(direction) {
+    const index = visible.findIndex(q => q.id === state.selectedId);
+    const target = visible[index + direction];
+    if (!target) return;
+    state.selectedId = target.id;
+    renderList();
+    $('#question-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  async function copyQuestion() {
+    const q = byId.get(state.selectedId);
+    const body = `${q.label}｜${isMulti(q) ? '多选' : '单选'}\n${q.stem}\n${q.options.map(option => `${option.letter}. ${option.text}`).join('\n')}`;
+    try { await navigator.clipboard.writeText(body); toast('题目已复制'); }
+    catch {
+      const area = document.createElement('textarea');
+      area.value = body; document.body.append(area); area.select();
+      const copied = document.execCommand('copy'); area.remove();
+      toast(copied ? '题目已复制' : '浏览器未允许复制，请手动选择题目文字。');
+    }
+  }
+
+  function exportProgress() {
+    const payload = { format: 'wrong-workbench-progress', version: 1, sourceExportedAt: data.exportedAt, savedAt: new Date().toISOString(), progress };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    link.href = url; link.download = `错题工作台复习记录-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.append(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast('复习记录已导出');
+  }
+
+  async function importProgress(file) {
+    if (!file) return;
+    try {
+      const imported = JSON.parse(await file.text());
+      if (imported.format !== 'wrong-workbench-progress' || !imported.progress || imported.sourceExportedAt !== data.exportedAt) throw new Error('文件不是当前备份对应的复习记录');
+      for (const [id, value] of Object.entries(imported.progress)) {
+        if (byId.has(id) && Array.isArray(value.attempts)) progress[id] = { attempts: value.attempts.filter(attempt => typeof attempt.selected === 'string' && typeof attempt.correct === 'boolean') };
+      }
+      save(); renderStats(); renderList(); toast('复习记录已导入');
+    } catch (error) { toast(`导入失败：${error.message}`); }
+    $('#import-file').value = '';
+  }
+
+  $('#subject-tree').addEventListener('click', event => {
+    const button = event.target.closest('button[data-part]');
+    if (!button) return;
+    state.part = button.dataset.part;
+    state.theme = button.dataset.theme || '全部';
+    state.point = '全部';
+    renderTree(); renderPath(); renderList();
+  });
+  $('#question-list').addEventListener('click', event => {
+    const button = event.target.closest('button[data-id]');
+    if (!button) return;
+    state.selectedId = button.dataset.id;
+    renderList();
+    if (window.innerWidth <= 700) $('#question-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  $('#question-panel').addEventListener('click', event => {
+    const option = event.target.closest('button[data-letter]');
+    if (option) {
+      const q = byId.get(state.selectedId);
+      if (revealed.has(q.id)) return;
+      const draft = drafts.get(q.id) || new Set();
+      if (!isMulti(q)) draft.clear();
+      if (draft.has(option.dataset.letter)) draft.delete(option.dataset.letter);
+      else draft.add(option.dataset.letter);
+      drafts.set(q.id, draft); renderQuestion(); return;
+    }
+    const action = event.target.closest('button[data-action]')?.dataset.action;
+    if (action === 'submit') grade();
+    if (action === 'retry') { revealed.delete(state.selectedId); drafts.delete(state.selectedId); renderQuestion(); $('#question-panel').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    if (action === 'previous') navigate(-1);
+    if (action === 'next') navigate(1);
+    if (action === 'copy') copyQuestion();
+  });
+  $('#search-input').addEventListener('input', event => { state.search = event.target.value.trim().toLocaleLowerCase('zh-CN'); renderList(); });
+  $('#status-filter').addEventListener('change', event => { state.status = event.target.value; renderList(); });
+  $('#kind-filter').addEventListener('change', event => { state.kind = event.target.value; renderList(); });
+  $('#theme-filter').addEventListener('change', event => { state.theme = event.target.value; state.point = '全部'; renderTree(); renderPath(); renderList(); });
+  $('#point-filter').addEventListener('change', event => { state.point = event.target.value; renderPath(); renderList(); });
+  $('#nav-all-questions').addEventListener('click', () => { state.part = '全部'; state.theme = '全部'; state.point = '全部'; state.status = 'all'; state.kind = 'all'; state.search = ''; $('#status-filter').value = 'all'; $('#kind-filter').value = 'all'; $('#search-input').value = ''; renderTree(); renderPath(); renderList(); });
+  for (const selector of ['#export-button', '#export-button-secondary']) $(selector).addEventListener('click', exportProgress);
+  $('#import-button').addEventListener('click', () => $('#import-file').click());
+  $('#import-file').addEventListener('change', event => importProgress(event.target.files[0]));
+  document.addEventListener('keydown', event => {
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) || event.altKey || event.ctrlKey || event.metaKey) return;
+    const q = byId.get(state.selectedId);
+    if (!q) return;
+    if (event.key === 'ArrowLeft') navigate(-1);
+    else if (event.key === 'ArrowRight') navigate(1);
+    else if (/^[1-5]$/.test(event.key) && !revealed.has(q.id)) {
+      const letter = 'ABCDE'[Number(event.key) - 1];
+      const option = $('#question-panel').querySelector(`button[data-letter="${letter}"]`);
+      if (option) option.click();
+    } else if (event.key === 'Enter' && !revealed.has(q.id)) grade();
+  });
+
+  renderStats(); renderTree(); renderPath(); renderList();
+})();

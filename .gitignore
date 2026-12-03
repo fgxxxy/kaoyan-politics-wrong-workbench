@@ -1,0 +1,5 @@
+node_modules/
+*.log
+*做题备份*.json
+.DS_Store
+Thumbs.db

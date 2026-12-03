@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN" data-type="software">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="page-type" content="software">
+  <meta name="site-kind" content="software">
+  <meta name="theme-color" content="#f7f8f6">
+  <title>我的错题一页纸 · 考研政治</title>
+  <meta name="description" content="按学科、专题和知识点重做考研政治错题，提交后查看原答、题库解析和知识卡。">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="data.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#top" aria-label="回到错题工作台顶部">
+      <span class="brand-icon">错<span>一页纸</span></span>
+      <span class="brand-name">我的错题一页纸</span>
+    </a>
+    <nav class="topnav" aria-label="主导航">
+      <a href="#top">总览</a>
+      <a href="#workspace">知识模块</a>
+      <a href="#workspace" id="nav-all-questions">全部题目</a>
+    </nav>
+    <div class="top-actions">
+      <span class="source-date" id="header-date"></span>
+      <button class="icon-button" id="export-button" type="button" title="导出本网页的复习记录" aria-label="导出复习记录">↧</button>
+      <a class="source-link" href="https://www.markji.com/public/one-page.html?view=method#knowledge" target="_blank" rel="noopener noreferrer">原工作台 <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-copy" data-enter>
+        <div class="eyebrow"><span class="eyebrow-line"></span>考研政治 · 个人错题工作台</div>
+        <h1 id="hero-title">把错题放回<br><em>知识里。</em></h1>
+        <p class="hero-lead">按知识点重做，提交后再看原答与解析。每道题都能回到它所在的知识模块。</p>
+        <div class="hero-stats" aria-label="做题统计">
+          <div><strong id="hero-wrong">—</strong><span>当前错题</span></div>
+          <div><strong id="hero-reviewed">—</strong><span>已重做</span></div>
+          <div><strong id="hero-mastered">—</strong><span>本次做对</span></div>
+        </div>
+        <div class="hero-actions">
+          <a class="primary-button" href="#workspace">开始重做 <span aria-hidden="true">→</span></a>
+          <span class="hero-source" id="hero-source"></span>
+        </div>
+      </div>
+      <div class="hero-visual" data-enter aria-hidden="true">
+        <div class="visual-orbit"></div>
+        <div class="floating-tag tag-one">马原 / 劳动二重性</div>
+        <div class="preview-card">
+          <div class="preview-top"><span>KNOWLEDGE / WRONG</span><b>重做中</b></div>
+          <div class="preview-title">一道错题，<br>连起一组知识。</div>
+          <div class="preview-line"><i></i><span>先独立作答</span></div>
+          <div class="preview-line"><i></i><span>再核对原答与解析</span></div>
+          <div class="preview-chips"><span>完整原题</span><span>知识卡</span><span>复习记录</span></div>
+        </div>
+        <div class="floating-tag tag-two">史纲 / 抗日战争</div>
+      </div>
+    </section>
+
+    <section class="workspace" id="workspace" aria-labelledby="workspace-title">
+      <div class="workspace-heading">
+        <div>
+          <p class="section-kicker">YOUR QUESTION INDEX</p>
+          <h2 id="workspace-title">按知识点重做</h2>
+          <p>选择模块和题目，答案在提交前保持隐藏。</p>
+        </div>
+        <div class="workspace-tools">
+          <button class="subtle-button" id="import-button" type="button">导入复习记录</button>
+          <button class="subtle-button" id="export-button-secondary" type="button">导出复习记录</button>
+          <input type="file" id="import-file" accept="application/json,.json" hidden>
+        </div>
+      </div>
+
+      <div class="study-shell">
+        <aside class="subject-sidebar" aria-label="学科和专题">
+          <div class="sidebar-title">学科 / 专题 <span id="sidebar-total"></span></div>
+          <div id="subject-tree"></div>
+          <div class="sidebar-footnote">题目来自一页纸公开题库；你的原始作答来自所上传的备份。本页重做记录仅保存在此浏览器。</div>
+        </aside>
+
+        <div class="study-main">
+          <div class="filterbar">
+            <label class="search-wrap">
+              <span aria-hidden="true">⌕</span>
+              <input id="search-input" type="search" placeholder="搜索题号、题干、知识点" autocomplete="off" aria-label="搜索错题">
+            </label>
+            <label class="select-wrap">
+              <span>专题</span>
+              <select id="theme-filter" aria-label="按知识专题筛选">
+                <option value="全部">全部专题</option>
+              </select>
+            </label>
+            <label class="select-wrap">
+              <span>知识点</span>
+              <select id="point-filter" aria-label="按知识点筛选">
+                <option value="全部">全部知识点</option>
+              </select>
+            </label>
+            <label class="select-wrap">
+              <span>状态</span>
+              <select id="status-filter" aria-label="按重做状态筛选">
+                <option value="all">全部</option>
+                <option value="unseen">未重做</option>
+                <option value="wrong">仍需巩固</option>
+                <option value="correct">本次做对</option>
+              </select>
+            </label>
+            <label class="select-wrap">
+              <span>题型</span>
+              <select id="kind-filter" aria-label="按题型筛选">
+                <option value="all">全部</option>
+                <option value="single">单选</option>
+                <option value="multi">多选</option>
+              </select>
+            </label>
+          </div>
+          <div class="current-path" id="current-path"></div>
+          <div class="content-grid">
+            <div class="question-list-panel">
+              <div class="panel-heading"><strong>错题列表</strong><span id="result-count">—</span></div>
+              <div id="question-list" class="question-list" role="listbox" aria-label="错题列表"></div>
+            </div>
+            <article class="question-panel" id="question-panel" aria-live="polite"></article>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer"><span>我的错题一页纸</span><span>依据 2026-12-03 18:39 做题备份生成 · 本地复习进度独立保存</span></footer>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
