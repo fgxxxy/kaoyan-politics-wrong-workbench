@@ -7,7 +7,7 @@
   <meta name="site-kind" content="software">
   <meta name="theme-color" content="#f7f8f6">
   <title>我的错题一页纸 · 考研政治</title>
-  <meta name="description" content="按学科、专题和知识点重做考研政治错题，提交后查看原答、题库解析和知识卡。">
+  <meta name="description" content="导入原工作台做题备份，按学科、专题和知识点重做考研政治错题。">
   <link rel="stylesheet" href="styles.css">
   <script defer src="data.js"></script>
   <script defer src="guide-data.js"></script>
@@ -37,13 +37,14 @@
       <div class="hero-copy" data-enter>
         <div class="eyebrow"><span class="eyebrow-line"></span>考研政治 · 个人错题工作台</div>
         <h1 id="hero-title">把错题放回<br><em>知识里。</em></h1>
-        <p class="hero-lead">按知识点重做，提交后再看原答与解析。每道题都能回到它所在的知识模块。</p>
+        <p class="hero-lead">初始错题为 0。导入原工作台备份后，按知识点重做；提交后再看原答与解析。</p>
         <div class="hero-stats" aria-label="做题统计">
           <div><strong id="hero-wrong">—</strong><span>当前错题</span></div>
           <div><strong id="hero-reviewed">—</strong><span>已重做</span></div>
           <div><strong id="hero-mastered">—</strong><span>本次做对</span></div>
         </div>
         <div class="hero-actions">
+          <button class="primary-button" id="hero-import-button" type="button">导入原工作台备份 <span aria-hidden="true">→</span></button>
           <a class="primary-button" href="#workspace">开始重做 <span aria-hidden="true">→</span></a>
           <a class="hero-knowledge-link" href="#knowledge-index">查看错题知识点</a>
           <span class="hero-source" id="hero-source"></span>
@@ -86,12 +87,14 @@
         <div>
           <p class="section-kicker">YOUR QUESTION INDEX</p>
           <h2 id="workspace-title">按知识点重做</h2>
-          <p>选择模块和题目，答案在提交前保持隐藏。</p>
+          <p>先导入一页纸原工作台导出的 JSON 备份，再选择模块和题目。答案在提交前保持隐藏。</p>
         </div>
         <div class="workspace-tools">
-          <button class="subtle-button" id="import-button" type="button">导入复习记录</button>
+          <button class="subtle-button" id="import-source-button" type="button">导入原工作台备份</button>
+          <button class="subtle-button" id="import-progress-button" type="button">导入本页复习记录</button>
           <button class="subtle-button" id="export-button-secondary" type="button">导出复习记录</button>
-          <input type="file" id="import-file" accept="application/json,.json" hidden>
+          <input type="file" id="import-source-file" accept="application/json,.json" hidden>
+          <input type="file" id="import-progress-file" accept="application/json,.json" hidden>
         </div>
       </div>
 
@@ -99,7 +102,7 @@
         <aside class="subject-sidebar" aria-label="学科和专题">
           <div class="sidebar-title">学科 / 专题 <span id="sidebar-total"></span></div>
           <div id="subject-tree"></div>
-          <div class="sidebar-footnote">题目来自一页纸公开题库；你的原始作答来自所上传的备份。本页重做记录仅保存在此浏览器。</div>
+          <div class="sidebar-footnote">题目来自一页纸公开题库。导入的原工作台记录和本页重做记录只保存在此浏览器，可通过按钮导出复习记录。</div>
         </aside>
 
         <div class="study-main">
@@ -151,7 +154,7 @@
     </section>
   </main>
 
-  <footer class="footer"><span>我的错题一页纸</span><span>依据 2026-12-03 19:45 做题备份生成 · 本地复习进度独立保存</span></footer>
+  <footer class="footer"><span>我的错题一页纸</span><span>初始错题 0 道 · 导入原工作台备份开始复习</span></footer>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

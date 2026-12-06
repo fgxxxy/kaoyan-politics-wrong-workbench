@@ -7,10 +7,13 @@
   }
 
   const questions = data.questions;
+  const catalog = data.catalog || {};
+  const knowledgeById = new Map((data.knowledgePoints || []).map(point => [point.id, point]));
   const guideByPoint = new Map((data.knowledgePoints || []).map(point => [JSON.stringify([point.part, point.theme, point.point]), window.WRONG_WORKBENCH_GUIDE?.[point.id]]));
-  const byId = new Map(questions.map(q => [q.id, q]));
+  const byId = new Map();
   const storageKey = 'wrong-workbench:v1';
   const stored = loadStored();
+  let source = stored.source || null;
   const progress = stored.progress || {};
   const drafts = new Map();
   const revealed = new Set();
@@ -21,6 +24,8 @@
   const $ = selector => document.querySelector(selector);
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
   const sorted = value => [...new Set(String(value || '').replace(/[^A-E]/g, '').split(''))].sort().join('');
+  hydrateQuestions();
+  state.selectedId = questions[0]?.id || null;
   const isMulti = q => q.kind.includes('多项');
   const statusOf = q => {
     const attempts = progress[q.id]?.attempts || [];
@@ -41,8 +46,39 @@
       return value && typeof value === 'object' ? value : {};
     } catch { return {}; }
   }
+  function hydrateQuestions() {
+    questions.length = 0;
+    byId.clear();
+    for (const [id, record] of Object.entries(source?.records || {})) {
+      const item = catalog[id];
+      if (!item || record.r !== 'wrong') continue;
+      const knowledge = item.knowledgeIds.map(pointId => knowledgeById.get(pointId)).filter(Boolean);
+      const first = knowledge[0];
+      const question = {
+        ...item,
+        part: first?.part || item.part,
+        theme: first?.theme || '其他',
+        point: first?.point || '未关联知识点',
+        knowledge,
+        previousAnswer: sorted(record.sel || ''),
+        previousWrongCount: record.n?.wrong || 0,
+        previousRightCount: record.n?.right || 0,
+        lastAttemptAt: record.t || null,
+        oldNote: '',
+      };
+      questions.push(question);
+      byId.set(id, question);
+    }
+    questions.sort((a, b) => {
+      for (let index = 0; index < 3; index++) {
+        const difference = a.order[index] - b.order[index];
+        if (difference) return difference;
+      }
+      return a.label.localeCompare(b.label, 'zh-CN', { numeric: true });
+    });
+  }
   function save() {
-    try { localStorage.setItem(storageKey, JSON.stringify({ progress })); }
+    try { localStorage.setItem(storageKey, JSON.stringify({ source, progress })); }
     catch { toast('浏览器未允许保存进度，请导出复习记录。'); }
   }
   function toast(message) {
@@ -60,11 +96,12 @@
     $('#hero-reviewed').textContent = reviewed;
     $('#hero-mastered').textContent = mastered;
     $('#sidebar-total').textContent = questions.length;
-    const date = new Date(data.exportedAt);
-    const formatted = Number.isNaN(date.getTime()) ? data.exportedAt : new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(date);
-    $('#header-date').textContent = `备份 ${formatted}`;
-    $('#hero-source').textContent = `来自 ${formatted} 的做题备份 · 共做 ${data.counts.done} 道`;
-    $('.footer span:last-child').textContent = `依据 ${formatted} 做题备份生成 · 本地复习进度独立保存`;
+    const date = source?.exportedAt ? new Date(source.exportedAt) : null;
+    const formatted = date && !Number.isNaN(date.getTime()) ? new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(date) : source?.exportedAt || '';
+    $('#header-date').textContent = source ? `已导入 ${formatted}` : '尚未导入备份';
+    $('#hero-source').textContent = source ? `来自 ${formatted} 的原工作台备份 · 共做 ${source.counts?.done ?? '—'} 道` : '导入原工作台备份后生成你的错题清单';
+    $('.footer span:last-child').textContent = source ? `已导入 ${formatted} 的做题记录 · 仅保存在此浏览器` : '初始错题 0 道 · 导入原工作台备份开始复习';
+    $('#hero-import-button').hidden = !!source;
   }
 
   function renderTree() {
@@ -130,7 +167,7 @@
     $('#question-list').innerHTML = visible.length ? visible.map(q => {
       const status = statusOf(q);
       return `<button class="question-item ${state.selectedId === q.id ? 'active' : ''}" type="button" role="option" aria-selected="${state.selectedId === q.id}" data-id="${esc(q.id)}"><div class="question-item-top"><strong>${esc(q.label)}</strong><span>${isMulti(q) ? '多选' : '单选'}</span></div><div class="question-item-title">${esc(q.stem)}</div><div class="question-item-bottom"><i class="status-dot ${status}"></i><span>${statusText[status]} · ${esc(q.point)}</span></div></button>`;
-    }).join('') : '<div class="empty-list">没有符合条件的题目。<br>试试清空搜索或切换筛选条件。</div>';
+    }).join('') : `<div class="empty-list">${source ? '没有符合条件的题目。<br>试试清空搜索或切换筛选条件。' : '当前有 0 道错题。<br>请先导入原工作台做题备份。'}</div>`;
     renderQuestion();
   }
 
@@ -173,7 +210,7 @@
     const panel = $('#question-panel');
     const q = byId.get(state.selectedId);
     if (!q) {
-      panel.innerHTML = '<div class="empty-panel"><strong>没有找到题目</strong><span>选择其他专题或清空筛选条件。</span></div>';
+      panel.innerHTML = source ? '<div class="empty-panel"><strong>没有找到题目</strong><span>选择其他专题或清空筛选条件。</span></div>' : '<div class="empty-panel"><strong>从 0 道错题开始</strong><span>点击「导入原工作台备份」，选择从一页纸工作台导出的 JSON 文件。</span><button class="submit-button" type="button" data-action="import-source">导入原工作台备份</button></div>';
       return;
     }
     const currentIndex = visible.findIndex(item => item.id === q.id);
@@ -248,7 +285,7 @@
   }
 
   function exportProgress() {
-    const payload = { format: 'wrong-workbench-progress', version: 1, sourceExportedAt: data.exportedAt, savedAt: new Date().toISOString(), progress };
+    const payload = { format: 'wrong-workbench-progress', version: 2, sourceExportedAt: source?.exportedAt || null, savedAt: new Date().toISOString(), source, progress };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const link = document.createElement('a');
     const url = URL.createObjectURL(blob);
@@ -263,12 +300,57 @@
     try {
       const imported = JSON.parse(await file.text());
       if (imported.format !== 'wrong-workbench-progress' || !imported.progress) throw new Error('文件不是错题工作台的复习记录');
+      if (imported.source?.records) {
+        source = imported.source;
+        hydrateQuestions();
+        resetViewAfterImport();
+      } else if (!source && Object.keys(imported.progress).length) {
+        throw new Error('旧版复习记录不含原工作台备份，请先导入原工作台备份');
+      }
       for (const [id, value] of Object.entries(imported.progress)) {
         if (byId.has(id) && Array.isArray(value.attempts)) progress[id] = { attempts: value.attempts.filter(attempt => typeof attempt.selected === 'string' && typeof attempt.correct === 'boolean') };
       }
-      save(); renderStats(); renderList(); toast('复习记录已导入');
+      save(); renderStats(); renderTree(); renderPath(); renderList();
+      window.dispatchEvent(new Event('wrong-workbench-data-changed'));
+      toast('复习记录已导入');
     } catch (error) { toast(`导入失败：${error.message}`); }
-    $('#import-file').value = '';
+    $('#import-progress-file').value = '';
+  }
+
+  function resetViewAfterImport() {
+    drafts.clear(); revealed.clear();
+    state.part = '全部'; state.theme = '全部'; state.point = '全部'; state.status = 'all'; state.kind = 'all'; state.search = '';
+    state.selectedId = questions[0]?.id || null;
+    $('#status-filter').value = 'all'; $('#kind-filter').value = 'all'; $('#search-input').value = '';
+  }
+
+  async function importSource(file) {
+    if (!file) return;
+    try {
+      const imported = JSON.parse(await file.text());
+      if (imported.format !== 'paladiyu-workbench-backup' || !imported.questions || Array.isArray(imported.questions) || typeof imported.questions !== 'object') {
+        throw new Error('请选择原工作台导出的「一页纸做题备份」JSON 文件');
+      }
+      const records = {};
+      let missing = 0;
+      for (const [id, record] of Object.entries(imported.questions)) {
+        if (record?.r !== 'wrong') continue;
+        if (!catalog[id]) { missing++; continue; }
+        records[id] = {
+          r: 'wrong',
+          sel: Array.isArray(record.sel) ? record.sel.join('') : String(record.sel || ''),
+          n: { wrong: Number(record.n?.wrong) || 0, right: Number(record.n?.right) || 0 },
+          t: record.t || null,
+        };
+      }
+      source = { exportedAt: imported.exportedAt || new Date().toISOString(), counts: imported.counts || {}, records };
+      hydrateQuestions();
+      resetViewAfterImport();
+      save(); renderStats(); renderTree(); renderPath(); renderList();
+      window.dispatchEvent(new Event('wrong-workbench-data-changed'));
+      toast(`已导入 ${questions.length} 道当前错题${missing ? `，${missing} 道未在题库中找到` : ''}`);
+    } catch (error) { toast(`导入失败：${error.message}`); }
+    $('#import-source-file').value = '';
   }
 
   $('#subject-tree').addEventListener('click', event => {
@@ -303,6 +385,7 @@
     if (action === 'previous') navigate(-1);
     if (action === 'next') navigate(1);
     if (action === 'copy') copyQuestion();
+    if (action === 'import-source') $('#import-source-file').click();
   });
   $('#search-input').addEventListener('input', event => { state.search = event.target.value.trim().toLocaleLowerCase('zh-CN'); renderList(); });
   $('#status-filter').addEventListener('change', event => { state.status = event.target.value; renderList(); });
@@ -311,8 +394,11 @@
   $('#point-filter').addEventListener('change', event => { state.point = event.target.value; renderPath(); renderList(); });
   $('#nav-all-questions').addEventListener('click', () => { state.part = '全部'; state.theme = '全部'; state.point = '全部'; state.status = 'all'; state.kind = 'all'; state.search = ''; $('#status-filter').value = 'all'; $('#kind-filter').value = 'all'; $('#search-input').value = ''; renderTree(); renderPath(); renderList(); });
   for (const selector of ['#export-button', '#export-button-secondary']) $(selector).addEventListener('click', exportProgress);
-  $('#import-button').addEventListener('click', () => $('#import-file').click());
-  $('#import-file').addEventListener('change', event => importProgress(event.target.files[0]));
+  $('#hero-import-button').addEventListener('click', () => $('#import-source-file').click());
+  $('#import-source-button').addEventListener('click', () => $('#import-source-file').click());
+  $('#import-source-file').addEventListener('change', event => importSource(event.target.files[0]));
+  $('#import-progress-button').addEventListener('click', () => $('#import-progress-file').click());
+  $('#import-progress-file').addEventListener('change', event => importProgress(event.target.files[0]));
   document.addEventListener('keydown', event => {
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) || event.altKey || event.ctrlKey || event.metaKey) return;
     const q = byId.get(state.selectedId);

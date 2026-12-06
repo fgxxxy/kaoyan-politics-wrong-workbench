@@ -2,30 +2,37 @@
   'use strict';
   const data = window.WRONG_WORKBENCH_DATA;
   const guide = window.WRONG_WORKBENCH_GUIDE || {};
-  if (!data?.questions?.length) return;
+  if (!data || !Array.isArray(data.questions)) return;
 
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
   const cardKey = source => JSON.stringify([source.part, source.theme, source.point]);
-  const cardsByKey = new Map((data.knowledgePoints || []).map(source => [cardKey(source), { ...source, questionIds: [], questions: [] }]));
-  for (const question of data.questions) {
-    for (const source of question.knowledge) {
-      const key = cardKey(source);
-      if (!cardsByKey.has(key)) cardsByKey.set(key, { ...source, questionIds: [], questions: [] });
-      const card = cardsByKey.get(key);
-      if (!card.questionIds.includes(question.id)) {
-        card.questionIds.push(question.id);
-        card.questions.push(question);
-      }
-    }
-  }
-  const cards = [...cardsByKey.values()];
-  const parts = [...new Set(cards.map(card => card.part))];
+  let cards = [];
+  let parts = [];
   const state = { part: '全部', scope: 'affected', query: '' };
   const $ = selector => document.querySelector(selector);
-  const linkedCount = cards.reduce((count, card) => count + card.questions.length, 0);
-  const affectedCount = cards.filter(card => card.questions.length).length;
+  let linkedCount = 0;
+  let affectedCount = 0;
 
-  $('#knowledge-point-count').textContent = affectedCount;
+  function rebuildCards() {
+    const cardsByKey = new Map((data.knowledgePoints || []).map(source => [cardKey(source), { ...source, questionIds: [], questions: [] }]));
+    for (const question of data.questions) {
+      for (const source of question.knowledge) {
+        const key = cardKey(source);
+        if (!cardsByKey.has(key)) cardsByKey.set(key, { ...source, questionIds: [], questions: [] });
+        const card = cardsByKey.get(key);
+        if (!card.questionIds.includes(question.id)) {
+          card.questionIds.push(question.id);
+          card.questions.push(question);
+        }
+      }
+    }
+    cards = [...cardsByKey.values()];
+    parts = [...new Set(cards.map(card => card.part))];
+    linkedCount = cards.reduce((count, card) => count + card.questions.length, 0);
+    affectedCount = cards.filter(card => card.questions.length).length;
+    $('#knowledge-point-count').textContent = affectedCount;
+    render();
+  }
 
   function renderScope() {
     $('#knowledge-scope-tabs').innerHTML = `<button type="button" class="knowledge-tab ${state.scope === 'affected' ? 'active' : ''}" data-scope="affected" aria-pressed="${state.scope === 'affected'}">错题涉及 <span>${affectedCount}</span></button><button type="button" class="knowledge-tab ${state.scope === 'all' ? 'active' : ''}" data-scope="all" aria-pressed="${state.scope === 'all'}">全部知识点 <span>${cards.length}</span></button>`;
@@ -67,7 +74,7 @@
       ? `找到 ${matching.length} 个知识点，关联 ${matchingQuestions.size} 道不同错题。`
       : `${cards.length} 个知识点中，${affectedCount} 个涉及当前错题；共 ${linkedCount} 条题目关联，覆盖 ${data.questions.length} 道当前错题。一个错题可能涉及多个知识点。`;
     if (!matching.length) {
-      $('#knowledge-groups').innerHTML = '<div class="knowledge-empty">没有匹配的知识点。试试换一个关键词。</div>';
+      $('#knowledge-groups').innerHTML = data.questions.length ? '<div class="knowledge-empty">没有匹配的知识点。试试换一个关键词。</div>' : '<div class="knowledge-empty">当前错题为 0。导入原工作台备份后，这里会显示涉及的知识点和完整题解。也可切换到「全部知识点」先复习手册内容。</div>';
       return;
     }
     let html = '';
@@ -131,5 +138,6 @@
     }
   });
 
-  render();
+  window.addEventListener('wrong-workbench-data-changed', rebuildCards);
+  rebuildCards();
 })();
