@@ -10,6 +10,7 @@
   const catalog = data.catalog || {};
   const knowledgeById = new Map((data.knowledgePoints || []).map(point => [point.id, point]));
   const guideByPoint = new Map((data.knowledgePoints || []).map(point => [JSON.stringify([point.part, point.theme, point.point]), window.WRONG_WORKBENCH_GUIDE?.[point.id]]));
+  const detailsByPoint = new Map((data.knowledgePoints || []).map(point => [JSON.stringify([point.part, point.theme, point.point]), window.WRONG_WORKBENCH_DETAILS?.[point.id]]));
   const byId = new Map();
   const storageKey = 'wrong-workbench:v1';
   const stored = loadStored();
@@ -252,10 +253,13 @@
       const explanation = String(q.explanation).split(/\n+/).map(line => `<p>${esc(line)}</p>`).join('');
       const oldNote = q.oldNote ? `<div class="personal-note"><strong>旧错因记录</strong>${esc(q.oldNote)}</div>` : '';
       const cards = q.knowledge.map((card, index) => {
-        const note = guideByPoint.get(JSON.stringify([card.part, card.theme, card.point]));
-        return `<details class="knowledge-card" ${index === 0 ? 'open' : ''}><summary><strong>${esc(card.point)}</strong></summary>${note ? `<p class="book-page">肖秀荣《2027 考研政治背诵手册》· ${esc(note.pages)}（PDF 页）</p><h4>知识链</h4><p>${esc(note.lesson)}</p><h4>易混辨析</h4><p>${esc(note.pitfall)}</p>` : ''}<details class="original-note"><summary>原工作台知识卡</summary><p>${esc(card.text)}</p></details></details>`;
+        const key = JSON.stringify([card.part, card.theme, card.point]);
+        const note = guideByPoint.get(key);
+        const detail = detailsByPoint.get(key);
+        const facts = Array.isArray(detail?.facts) ? detail.facts.map(fact => `<li>${esc(fact)}</li>`).join('') : '';
+        return `<details class="knowledge-card" ${index === 0 ? 'open' : ''}><summary><strong>${esc(card.point)}</strong></summary>${note ? `<p class="book-page">肖秀荣《2027 考研政治背诵手册》既有页码索引 · ${esc(note.pages)}（PDF 页）</p>` : ''}${facts ? `<h4>具体知识</h4><ul class="knowledge-facts">${facts}</ul>` : ''}${detail?.logic ? `<h4>原理与脉络</h4><p>${esc(detail.logic)}</p>` : ''}${detail?.exam ? `<h4>做题时怎样判断</h4><p>${esc(detail.exam)}</p>` : ''}${note ? `<h4>知识链提要</h4><p>${esc(note.lesson)}</p><h4>易混辨析</h4><p>${esc(note.pitfall)}</p>` : ''}<details class="original-note"><summary>原工作台知识卡（未逐条核校）</summary><p>${esc(card.text)}</p></details></details>`;
       }).join('');
-      analysis = `<section class="analysis-block"><h3>答案与题库解析</h3><div class="answer-line">标准答案 <strong>${esc(sorted(q.answer))}</strong>　·　原备份所选 <strong>${esc(sorted(q.previousAnswer)) || '未记录'}</strong></div>${explanation}${oldNote}</section><section class="knowledge-block"><h3>背诵手册知识讲解</h3>${cards}</section><section class="history-block"><strong>原工作台历史</strong>：做错 ${q.previousWrongCount} 次，做对 ${q.previousRightCount} 次。<br><strong>本网页重做</strong>：${localAttempts.length} 次。原备份记录不会被本网页改写。</section>`;
+      analysis = `<section class="analysis-block"><h3>答案与题库解析</h3><div class="answer-line">标准答案 <strong>${esc(sorted(q.answer))}</strong>　·　原备份所选 <strong>${esc(sorted(q.previousAnswer)) || '未记录'}</strong></div>${explanation}${oldNote}</section><section class="knowledge-block"><h3>知识点详解</h3><p class="detail-source">以下讲解依据题库解析与知识卡整理；手册页码沿用既有索引。</p>${cards}</section><section class="history-block"><strong>原工作台历史</strong>：做错 ${q.previousWrongCount} 次，做对 ${q.previousRightCount} 次。<br><strong>本网页重做</strong>：${localAttempts.length} 次。原备份记录不会被本网页改写。</section>`;
     }
     const nav = `<div class="question-nav"><button class="nav-button" type="button" data-action="previous" ${currentIndex <= 0 ? 'disabled' : ''}>← 上一题</button><span class="answer-hint">${currentIndex + 1} / ${visible.length}</span><button class="next-button" type="button" data-action="next" ${currentIndex < 0 || currentIndex >= visible.length - 1 ? 'disabled' : ''}>下一题 →</button></div>`;
     panel.innerHTML = `<div class="question-meta"><span class="micro-tag">${esc(q.label)}</span><span class="micro-tag ${isMulti(q) ? 'multi' : 'kind'}">${kind}</span><span class="micro-tag">${esc(q.sourceType || '题库')}</span><span class="question-number">第 ${currentIndex + 1} / ${visible.length} 道</span></div><p class="question-path">${esc(q.part)} / ${esc(q.theme)} / ${esc(q.point)}</p><h3 class="question-stem">${esc(q.stem)}</h3><div class="option-list">${options}</div>${result}<div class="answer-actions">${answerActions}</div>${analysis}${nav}`;

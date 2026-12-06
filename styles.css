@@ -23,3 +23,8 @@
 button[hidden]{display:none!important}
 .import-status{margin:0 0 22px;padding:15px 18px;border:1px solid #c9ddd2;border-radius:10px;background:#f2f8f5;color:#245b48;font-size:14px;line-height:1.7}
 .import-status[hidden]{display:none}
+.knowledge-facts{margin:8px 0 17px;padding:12px 14px 12px 34px;border:1px solid #dcebe3;border-radius:9px;background:#f7fbf8;color:#3e5648}
+.knowledge-facts li{padding:4px 0;font-size:13px;line-height:1.8;overflow-wrap:anywhere}
+.knowledge-facts li::marker{color:#238b73}
+.knowledge-card .knowledge-facts{margin-top:7px}
+.knowledge-block .detail-source{font-size:12px;line-height:1.6;color:#7b8b80;margin:-5px 0 14px}
