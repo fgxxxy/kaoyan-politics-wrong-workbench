@@ -87,7 +87,7 @@
         <div>
           <p class="section-kicker">YOUR QUESTION INDEX</p>
           <h2 id="workspace-title">按知识点重做</h2>
-          <p>先导入一页纸原工作台导出的 JSON 备份，再选择模块和题目。答案在提交前保持隐藏。</p>
+          <p>可导入「一页纸做题备份」或本页复习记录 JSON，网页会自动识别。旧版复习记录需再导入原工作台备份，才能显示错题。答案在提交前保持隐藏。</p>
         </div>
         <div class="workspace-tools">
           <button class="subtle-button" id="import-source-button" type="button">导入原工作台备份</button>
@@ -97,6 +97,7 @@
           <input type="file" id="import-progress-file" accept="application/json,.json" hidden>
         </div>
       </div>
+      <p class="import-status" id="import-status" role="status" aria-live="polite" hidden></p>
 
       <div class="study-shell">
         <aside class="subject-sidebar" aria-label="学科和专题">

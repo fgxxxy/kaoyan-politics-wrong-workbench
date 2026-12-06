@@ -15,6 +15,7 @@
   const stored = loadStored();
   let source = stored.source || null;
   const progress = stored.progress || {};
+  let progressSourceExportedAt = stored.progressSourceExportedAt || null;
   const drafts = new Map();
   const revealed = new Set();
   const state = { part: '全部', theme: '全部', point: '全部', status: 'all', kind: 'all', search: '', selectedId: questions[0]?.id || null };
@@ -78,7 +79,7 @@
     });
   }
   function save() {
-    try { localStorage.setItem(storageKey, JSON.stringify({ source, progress })); }
+    try { localStorage.setItem(storageKey, JSON.stringify({ source, progress, progressSourceExportedAt })); }
     catch { toast('浏览器未允许保存进度，请导出复习记录。'); }
   }
   function toast(message) {
@@ -102,6 +103,18 @@
     $('#hero-source').textContent = source ? `来自 ${formatted} 的原工作台备份 · 共做 ${source.counts?.done ?? '—'} 道` : '导入原工作台备份后生成你的错题清单';
     $('.footer span:last-child').textContent = source ? `已导入 ${formatted} 的做题记录 · 仅保存在此浏览器` : '初始错题 0 道 · 导入原工作台备份开始复习';
     $('#hero-import-button').hidden = !!source;
+    const saved = Object.keys(progress).length;
+    const restored = questions.filter(q => progress[q.id]?.attempts?.length).length;
+    const importStatus = $('#import-status');
+    if (!source && saved) {
+      importStatus.textContent = `已保存 ${saved} 道题的复习记录。这个旧版文件没有错题清单，请继续导入「一页纸做题备份」JSON；导入后会自动对应重做历史。`;
+      importStatus.hidden = false;
+    } else if (source && saved) {
+      importStatus.textContent = `已导入 ${questions.length} 道当前错题，对应恢复 ${restored} 道题的重做历史。${saved > restored ? `另有 ${saved - restored} 道历史题不在当前错题清单中，记录仍已保存。` : ''}`;
+      importStatus.hidden = false;
+    } else {
+      importStatus.hidden = true;
+    }
   }
 
   function renderTree() {
@@ -285,7 +298,7 @@
   }
 
   function exportProgress() {
-    const payload = { format: 'wrong-workbench-progress', version: 2, sourceExportedAt: source?.exportedAt || null, savedAt: new Date().toISOString(), source, progress };
+    const payload = { format: 'wrong-workbench-progress', version: 2, sourceExportedAt: source?.exportedAt || progressSourceExportedAt, savedAt: new Date().toISOString(), source, progress };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const link = document.createElement('a');
     const url = URL.createObjectURL(blob);
@@ -295,26 +308,23 @@
     toast('复习记录已导出');
   }
 
-  async function importProgress(file) {
-    if (!file) return;
-    try {
-      const imported = JSON.parse(await file.text());
-      if (imported.format !== 'wrong-workbench-progress' || !imported.progress) throw new Error('文件不是错题工作台的复习记录');
-      if (imported.source?.records) {
-        source = imported.source;
-        hydrateQuestions();
-        resetViewAfterImport();
-      } else if (!source && Object.keys(imported.progress).length) {
-        throw new Error('旧版复习记录不含原工作台备份，请先导入原工作台备份');
-      }
-      for (const [id, value] of Object.entries(imported.progress)) {
-        if (byId.has(id) && Array.isArray(value.attempts)) progress[id] = { attempts: value.attempts.filter(attempt => typeof attempt.selected === 'string' && typeof attempt.correct === 'boolean') };
-      }
-      save(); renderStats(); renderTree(); renderPath(); renderList();
-      window.dispatchEvent(new Event('wrong-workbench-data-changed'));
-      toast('复习记录已导入');
-    } catch (error) { toast(`导入失败：${error.message}`); }
-    $('#import-progress-file').value = '';
+  function importProgress(imported) {
+    if (!imported.progress || Array.isArray(imported.progress) || typeof imported.progress !== 'object') {
+      throw new Error('复习记录缺少有效的 progress 数据');
+    }
+    if (imported.source?.records) {
+      source = imported.source;
+      hydrateQuestions();
+      resetViewAfterImport();
+    }
+    progressSourceExportedAt = imported.sourceExportedAt || imported.source?.exportedAt || progressSourceExportedAt;
+    let saved = 0;
+    for (const [id, value] of Object.entries(imported.progress)) {
+      if (!Array.isArray(value?.attempts)) continue;
+      progress[id] = { attempts: value.attempts.filter(attempt => typeof attempt?.selected === 'string' && typeof attempt.correct === 'boolean') };
+      saved++;
+    }
+    return source ? `复习记录已导入，保存 ${saved} 道题的重做历史` : `已保存 ${saved} 道题的重做历史；请继续导入原工作台备份以显示错题`;
   }
 
   function resetViewAfterImport() {
@@ -324,12 +334,9 @@
     $('#status-filter').value = 'all'; $('#kind-filter').value = 'all'; $('#search-input').value = '';
   }
 
-  async function importSource(file) {
-    if (!file) return;
-    try {
-      const imported = JSON.parse(await file.text());
-      if (imported.format !== 'paladiyu-workbench-backup' || !imported.questions || Array.isArray(imported.questions) || typeof imported.questions !== 'object') {
-        throw new Error('请选择原工作台导出的「一页纸做题备份」JSON 文件');
+  function importSource(imported) {
+      if (!imported.questions || Array.isArray(imported.questions) || typeof imported.questions !== 'object') {
+        throw new Error('原工作台备份缺少题目数据');
       }
       const records = {};
       let missing = 0;
@@ -346,11 +353,24 @@
       source = { exportedAt: imported.exportedAt || new Date().toISOString(), counts: imported.counts || {}, records };
       hydrateQuestions();
       resetViewAfterImport();
+      const restored = questions.filter(q => progress[q.id]?.attempts?.length).length;
+      return `已导入 ${questions.length} 道当前错题${restored ? `，恢复 ${restored} 道重做历史` : ''}${missing ? `，${missing} 道未在题库中找到` : ''}`;
+  }
+
+  async function importFile(file) {
+    if (!file) return;
+    try {
+      const imported = JSON.parse(await file.text());
+      let message;
+      if (imported?.format === 'wrong-workbench-progress') message = importProgress(imported);
+      else if (imported?.format === 'paladiyu-workbench-backup') message = importSource(imported);
+      else throw new Error('无法识别此 JSON；请选择「一页纸做题备份」或「错题工作台复习记录」');
       save(); renderStats(); renderTree(); renderPath(); renderList();
       window.dispatchEvent(new Event('wrong-workbench-data-changed'));
-      toast(`已导入 ${questions.length} 道当前错题${missing ? `，${missing} 道未在题库中找到` : ''}`);
+      toast(message);
     } catch (error) { toast(`导入失败：${error.message}`); }
     $('#import-source-file').value = '';
+    $('#import-progress-file').value = '';
   }
 
   $('#subject-tree').addEventListener('click', event => {
@@ -396,9 +416,9 @@
   for (const selector of ['#export-button', '#export-button-secondary']) $(selector).addEventListener('click', exportProgress);
   $('#hero-import-button').addEventListener('click', () => $('#import-source-file').click());
   $('#import-source-button').addEventListener('click', () => $('#import-source-file').click());
-  $('#import-source-file').addEventListener('change', event => importSource(event.target.files[0]));
+  $('#import-source-file').addEventListener('change', event => importFile(event.target.files[0]));
   $('#import-progress-button').addEventListener('click', () => $('#import-progress-file').click());
-  $('#import-progress-file').addEventListener('change', event => importProgress(event.target.files[0]));
+  $('#import-progress-file').addEventListener('change', event => importFile(event.target.files[0]));
   document.addEventListener('keydown', event => {
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) || event.altKey || event.ctrlKey || event.metaKey) return;
     const q = byId.get(state.selectedId);
