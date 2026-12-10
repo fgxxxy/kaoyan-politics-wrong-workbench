@@ -28,3 +28,5 @@ button[hidden]{display:none!important}
 .knowledge-facts li::marker{color:#238b73}
 .knowledge-card .knowledge-facts{margin-top:7px}
 .knowledge-block .detail-source{font-size:12px;line-height:1.6;color:#7b8b80;margin:-5px 0 14px}
+.question-item-bottom .question-item-status{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.question-item-bottom .question-item-attempts{flex:none;margin-left:auto;color:#527a69;font-weight:700}

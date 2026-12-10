@@ -29,6 +29,7 @@
   hydrateQuestions();
   state.selectedId = questions[0]?.id || null;
   const isMulti = q => q.kind.includes('多项');
+  const attemptCount = q => progress[q.id]?.attempts?.length || 0;
   const statusOf = q => {
     const attempts = progress[q.id]?.attempts || [];
     if (!attempts.length) return 'unseen';
@@ -92,12 +93,16 @@
   }
 
   function renderStats() {
-    const reviewed = questions.filter(q => (progress[q.id]?.attempts || []).length).length;
+    const reviewed = questions.filter(q => attemptCount(q) > 0).length;
     const mastered = questions.filter(q => statusOf(q) === 'correct').length;
     $('#hero-wrong').textContent = questions.length;
     $('#hero-reviewed').textContent = reviewed;
     $('#hero-mastered').textContent = mastered;
     $('#sidebar-total').textContent = questions.length;
+    const statusFilter = $('#status-filter');
+    const maxAttempts = Math.max(3, ...questions.map(attemptCount));
+    statusFilter.innerHTML = `<option value="all">全部</option><option value="unseen">未重做</option><option value="wrong">仍需巩固</option><option value="correct">本次做对</option><optgroup label="重做次数">${Array.from({ length: maxAttempts }, (_, index) => `<option value="attempts:${index + 1}">重做 ${index + 1} 次</option>`).join('')}</optgroup>`;
+    statusFilter.value = state.status;
     const date = source?.exportedAt ? new Date(source.exportedAt) : null;
     const formatted = date && !Number.isNaN(date.getTime()) ? new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(date) : source?.exportedAt || '';
     $('#header-date').textContent = source ? `已导入 ${formatted}` : '尚未导入备份';
@@ -152,7 +157,9 @@
 
   function matches(q) {
     if (state.part !== '全部' && !q.knowledge.some(card => card.part === state.part && (state.theme === '全部' || card.theme === state.theme) && (state.point === '全部' || card.point === state.point))) return false;
-    if (state.status !== 'all' && statusOf(q) !== state.status) return false;
+    if (state.status.startsWith('attempts:')) {
+      if (attemptCount(q) !== Number(state.status.slice(9))) return false;
+    } else if (state.status !== 'all' && statusOf(q) !== state.status) return false;
     if (state.kind === 'single' && isMulti(q)) return false;
     if (state.kind === 'multi' && !isMulti(q)) return false;
     if (state.search) {
@@ -180,7 +187,8 @@
     $('#result-count').textContent = `${visible.length} 道`;
     $('#question-list').innerHTML = visible.length ? visible.map(q => {
       const status = statusOf(q);
-      return `<button class="question-item ${state.selectedId === q.id ? 'active' : ''}" type="button" role="option" aria-selected="${state.selectedId === q.id}" data-id="${esc(q.id)}"><div class="question-item-top"><strong>${esc(q.label)}</strong><span>${isMulti(q) ? '多选' : '单选'}</span></div><div class="question-item-title">${esc(q.stem)}</div><div class="question-item-bottom"><i class="status-dot ${status}"></i><span>${statusText[status]} · ${esc(q.point)}</span></div></button>`;
+      const count = attemptCount(q);
+      return `<button class="question-item ${state.selectedId === q.id ? 'active' : ''}" type="button" role="option" aria-selected="${state.selectedId === q.id}" data-id="${esc(q.id)}"><div class="question-item-top"><strong>${esc(q.label)}</strong><span>${isMulti(q) ? '多选' : '单选'}</span></div><div class="question-item-title">${esc(q.stem)}</div><div class="question-item-bottom"><i class="status-dot ${status}"></i><span class="question-item-status">${statusText[status]} · ${esc(q.point)}</span>${count ? `<span class="question-item-attempts">重做 ${count} 次</span>` : ''}</div></button>`;
     }).join('') : `<div class="empty-list">${source ? '没有符合条件的题目。<br>试试清空搜索或切换筛选条件。' : '当前有 0 道错题。<br>请先导入原工作台做题备份。'}</div>`;
     renderQuestion();
   }
@@ -262,7 +270,7 @@
       analysis = `<section class="analysis-block"><h3>答案与题库解析</h3><div class="answer-line">标准答案 <strong>${esc(sorted(q.answer))}</strong>　·　原备份所选 <strong>${esc(sorted(q.previousAnswer)) || '未记录'}</strong></div>${explanation}${oldNote}</section><section class="knowledge-block"><h3>知识点详解</h3><p class="detail-source">以下讲解依据题库解析与知识卡整理；手册页码沿用既有索引。</p>${cards}</section><section class="history-block"><strong>原工作台历史</strong>：做错 ${q.previousWrongCount} 次，做对 ${q.previousRightCount} 次。<br><strong>本网页重做</strong>：${localAttempts.length} 次。原备份记录不会被本网页改写。</section>`;
     }
     const nav = `<div class="question-nav"><button class="nav-button" type="button" data-action="previous" ${currentIndex <= 0 ? 'disabled' : ''}>← 上一题</button><span class="answer-hint">${currentIndex + 1} / ${visible.length}</span><button class="next-button" type="button" data-action="next" ${currentIndex < 0 || currentIndex >= visible.length - 1 ? 'disabled' : ''}>下一题 →</button></div>`;
-    panel.innerHTML = `<div class="question-meta"><span class="micro-tag">${esc(q.label)}</span><span class="micro-tag ${isMulti(q) ? 'multi' : 'kind'}">${kind}</span><span class="micro-tag">${esc(q.sourceType || '题库')}</span><span class="question-number">第 ${currentIndex + 1} / ${visible.length} 道</span></div><p class="question-path">${esc(q.part)} / ${esc(q.theme)} / ${esc(q.point)}</p><h3 class="question-stem">${esc(q.stem)}</h3><div class="option-list">${options}</div>${result}<div class="answer-actions">${answerActions}</div>${analysis}${nav}`;
+    panel.innerHTML = `<div class="question-meta"><span class="micro-tag">${esc(q.label)}</span><span class="micro-tag ${isMulti(q) ? 'multi' : 'kind'}">${kind}</span><span class="micro-tag">${esc(q.sourceType || '题库')}</span><span class="micro-tag">本页重做 ${localAttempts.length} 次</span><span class="question-number">第 ${currentIndex + 1} / ${visible.length} 道</span></div><p class="question-path">${esc(q.part)} / ${esc(q.theme)} / ${esc(q.point)}</p><h3 class="question-stem">${esc(q.stem)}</h3><div class="option-list">${options}</div>${result}<div class="answer-actions">${answerActions}</div>${analysis}${nav}`;
   }
 
   function grade() {
