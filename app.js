@@ -22,7 +22,7 @@
   let progressSourceExportedAt = stored.progressSourceExportedAt || null;
   const drafts = new Map();
   const revealed = new Set();
-  const state = { mode: 'all', part: '全部', theme: '全部', point: '全部', status: 'all', kind: 'all', search: '', selectedId: null, listLimit: 200 };
+  const state = { mode: 'all', wrongOnly: false, part: '全部', theme: '全部', point: '全部', status: 'all', kind: 'all', search: '', selectedId: null, listLimit: 200 };
   let visible = [];
   let toastTimer;
 
@@ -39,6 +39,7 @@
     return attempts.at(-1).correct ? 'correct' : 'wrong';
   };
   const statusText = { unseen: '未重做', wrong: '仍需巩固', correct: '本次做对' };
+  const isFocusWrong = q => q.isWrong || statusOf(q) === 'wrong';
 
   function loadStored() {
     try {
@@ -141,6 +142,11 @@
         ? '只显示肖爷爷四套卷的题目，左侧可按第 1–4 套分开刷。答案在提交前保持隐藏，提交后看解析。'
         : '原工作台全部题目已内置，打开就能刷，不用导入。导入「一页纸做题备份」后可切换到只看我的错题。答案在提交前保持隐藏。';
     $('#question-list-title').textContent = state.mode === 'wrong' ? '错题列表' : state.mode === 'xiao4' ? '肖爷爷四套卷列表' : '题目列表';
+    const wrongOnlyButton = $('#wrong-only-button');
+    const focusWrongCount = questions.filter(isFocusWrong).length;
+    wrongOnlyButton.textContent = `只看错题 ${focusWrongCount}`;
+    wrongOnlyButton.classList.toggle('active', state.wrongOnly || state.mode === 'wrong');
+    wrongOnlyButton.setAttribute('aria-pressed', state.wrongOnly || state.mode === 'wrong');
     const statusFilter = $('#status-filter');
     const maxAttempts = Math.max(3, ...questions.map(attemptCount));
     statusFilter.innerHTML = `<option value="all">全部</option><option value="unseen">未重做</option><option value="wrong">仍需巩固</option><option value="correct">本次做对</option><optgroup label="重做次数">${Array.from({ length: maxAttempts }, (_, index) => `<option value="attempts:${index + 1}">重做 ${index + 1} 次</option>`).join('')}</optgroup>`;
@@ -198,6 +204,7 @@
   }
 
   function matches(q) {
+    if (state.wrongOnly && state.mode !== 'wrong' && !isFocusWrong(q)) return false;
     if (state.part !== '全部' && !questionCards(q).some(card => card.part === state.part && (state.theme === '全部' || card.theme === state.theme) && (state.point === '全部' || card.point === state.point))) return false;
     if (state.status.startsWith('attempts:')) {
       if (attemptCount(q) !== Number(state.status.slice(9))) return false;
@@ -213,6 +220,7 @@
 
   function renderPath() {
     const bits = [modeLabel()];
+    if (state.wrongOnly && state.mode !== 'wrong') bits.push('只看错题');
     if (state.part !== '全部') bits.push(state.part);
     if (state.theme !== '全部') bits.push(state.theme);
     if (state.point !== '全部') bits.push(state.point);
@@ -234,7 +242,7 @@
       const status = statusOf(q);
       const count = attemptCount(q);
       return `<button class="question-item ${state.selectedId === q.id ? 'active' : ''}" type="button" role="option" aria-selected="${state.selectedId === q.id}" data-id="${esc(q.id)}"><div class="question-item-top"><strong>${esc(q.label)}</strong><span>${q.isWrong ? '错题 · ' : ''}${isMulti(q) ? '多选' : '单选'}</span></div><div class="question-item-title">${esc(q.stem)}</div><div class="question-item-bottom"><i class="status-dot ${status}"></i><span class="question-item-status">${statusText[status]} · ${esc(state.mode === 'xiao4' && q.suite ? q.suite : q.point)}</span>${count ? `<span class="question-item-attempts">重做 ${count} 次</span>` : ''}</div></button>`;
-    }).join('') + (visible.length > shown.length ? `<button class="question-more" type="button" data-action="more">加载更多（已显示 ${shown.length} / ${visible.length}）</button>` : '') : `<div class="empty-list">${state.mode === 'wrong' && !source ? '还没导入错题记录。<br>导入原工作台备份后，这里只显示你的错题。' : '没有符合条件的题目。<br>试试清空搜索或切换筛选条件。'}</div>`;
+    }).join('') + (visible.length > shown.length ? `<button class="question-more" type="button" data-action="more">加载更多（已显示 ${shown.length} / ${visible.length}）</button>` : '') : `<div class="empty-list">${state.mode === 'wrong' && !source ? '还没导入错题记录。<br>导入原工作台备份后，这里只显示你的错题。' : state.wrongOnly ? '当前范围还没有错题。<br>导入原工作台备份，或先做一遍题目，做错的会自动出现在这里。' : '没有符合条件的题目。<br>试试清空搜索或切换筛选条件。'}</div>`;
     renderQuestion();
   }
 
@@ -376,6 +384,7 @@
     if (imported.source?.records) {
       source = imported.source;
       state.mode = 'wrong';
+      state.wrongOnly = false;
       hydrateQuestions();
       resetViewAfterImport();
     }
@@ -415,6 +424,7 @@
       }
       source = { exportedAt: imported.exportedAt || new Date().toISOString(), counts: imported.counts || {}, records };
       state.mode = 'wrong';
+      state.wrongOnly = false;
       hydrateQuestions();
       resetViewAfterImport();
       const restored = questions.filter(q => progress[q.id]?.attempts?.length).length;
@@ -455,6 +465,13 @@
   $('#mode-all-button').addEventListener('click', () => setMode('all'));
   $('#mode-wrong-button').addEventListener('click', () => setMode('wrong'));
   $('#mode-xiao4-button').addEventListener('click', () => setMode('xiao4'));
+  $('#wrong-only-button').addEventListener('click', () => {
+    if (state.mode === 'wrong') { toast('已经只看错题了'); return; }
+    state.wrongOnly = !state.wrongOnly;
+    state.listLimit = 200;
+    renderStats(); renderPath(); renderList();
+    if (state.wrongOnly && !questions.some(isFocusWrong)) toast('当前范围还没有错题，导入原工作台备份后错题会出现在这里');
+  });
   $('#subject-tree').addEventListener('click', event => {
     const button = event.target.closest('button[data-part]');
     if (!button) return;
