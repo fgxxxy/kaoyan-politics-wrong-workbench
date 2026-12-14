@@ -30,3 +30,6 @@ button[hidden]{display:none!important}
 .knowledge-block .detail-source{font-size:12px;line-height:1.6;color:#7b8b80;margin:-5px 0 14px}
 .question-item-bottom .question-item-status{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .question-item-bottom .question-item-attempts{flex:none;margin-left:auto;color:#527a69;font-weight:700}
+.mode-button.active{background:var(--mint);border-color:#bde6da;color:var(--teal-deep)}
+.question-more{width:100%;border:1px dashed #cbdcd0;background:#fbfdfc;border-radius:11px;padding:13px;margin:6px 0 2px;color:var(--teal-deep);font-size:12px;font-weight:700}
+.question-more:hover{border-color:#89cbba;background:#f4faf7}

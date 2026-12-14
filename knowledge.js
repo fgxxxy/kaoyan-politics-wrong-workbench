@@ -9,7 +9,7 @@
   const cardKey = source => JSON.stringify([source.part, source.theme, source.point]);
   let cards = [];
   let parts = [];
-  const state = { part: '全部', scope: 'affected', query: '' };
+  const state = { part: '全部', scope: data.questions.length ? 'affected' : 'all', query: '' };
   const $ = selector => document.querySelector(selector);
   let linkedCount = 0;
   let affectedCount = 0;
@@ -76,7 +76,7 @@
       ? `找到 ${matching.length} 个知识点，关联 ${matchingQuestions.size} 道不同错题。`
       : `${cards.length} 个知识点中，${affectedCount} 个涉及当前错题；共 ${linkedCount} 条题目关联，覆盖 ${data.questions.length} 道当前错题。一个错题可能涉及多个知识点。`;
     if (!matching.length) {
-      $('#knowledge-groups').innerHTML = data.questions.length ? '<div class="knowledge-empty">没有匹配的知识点。试试换一个关键词。</div>' : '<div class="knowledge-empty">当前错题为 0。导入原工作台备份后，这里会显示涉及的知识点和完整题解。也可切换到「全部知识点」先复习手册内容。</div>';
+      $('#knowledge-groups').innerHTML = data.questions.length ? '<div class="knowledge-empty">没有匹配的知识点。试试换一个关键词。</div>' : '<div class="knowledge-empty">还没有导入错题记录。导入原工作台备份后，这里会显示错题涉及的知识点；全部题目可在下方工作台直接刷。</div>';
       return;
     }
     let html = '';
@@ -142,6 +142,6 @@
     }
   });
 
-  window.addEventListener('wrong-workbench-data-changed', rebuildCards);
+  window.addEventListener('wrong-workbench-data-changed', () => { if (data.questions.length) state.scope = 'affected'; rebuildCards(); });
   rebuildCards();
 })();

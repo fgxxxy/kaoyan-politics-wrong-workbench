@@ -7,7 +7,7 @@
   <meta name="site-kind" content="software">
   <meta name="theme-color" content="#f7f8f6">
   <title>我的错题一页纸 · 考研政治</title>
-  <meta name="description" content="导入原工作台做题备份，按学科、专题和知识点重做考研政治错题。">
+  <meta name="description" content="原工作台全部考研政治题目已内置，打开就能刷；导入做题备份后可按学科、专题和知识点只重做错题。">
   <link rel="stylesheet" href="styles.css">
   <script defer src="data.js"></script>
   <script defer src="guide-data.js"></script>
@@ -38,15 +38,15 @@
       <div class="hero-copy" data-enter>
         <div class="eyebrow"><span class="eyebrow-line"></span>考研政治 · 个人错题工作台</div>
         <h1 id="hero-title">把错题放回<br><em>知识里。</em></h1>
-        <p class="hero-lead">初始错题为 0。导入原工作台备份后，按知识点重做；提交后再看原答与解析。</p>
+        <p class="hero-lead">原工作台全部题目已内置，打开就能刷。导入做题备份后，可切换到只看错题、按知识点重做。</p>
         <div class="hero-stats" aria-label="做题统计">
-          <div><strong id="hero-wrong">—</strong><span>当前错题</span></div>
+          <div><strong id="hero-wrong">—</strong><span id="hero-wrong-label">全部题目</span></div>
           <div><strong id="hero-reviewed">—</strong><span>已重做</span></div>
           <div><strong id="hero-mastered">—</strong><span>本次做对</span></div>
         </div>
         <div class="hero-actions">
           <button class="primary-button" id="hero-import-button" type="button">导入原工作台备份 <span aria-hidden="true">→</span></button>
-          <a class="primary-button" href="#workspace">开始重做 <span aria-hidden="true">→</span></a>
+          <a class="primary-button" href="#workspace">开始刷题 <span aria-hidden="true">→</span></a>
           <a class="hero-knowledge-link" href="#knowledge-index">查看错题知识点</a>
           <span class="hero-source" id="hero-source"></span>
         </div>
@@ -87,10 +87,12 @@
       <div class="workspace-heading">
         <div>
           <p class="section-kicker">YOUR QUESTION INDEX</p>
-          <h2 id="workspace-title">按知识点重做</h2>
-          <p>可导入「一页纸做题备份」或本页复习记录 JSON，网页会自动识别。旧版复习记录需再导入原工作台备份，才能显示错题。答案在提交前保持隐藏。</p>
+          <h2 id="workspace-title">全部题目</h2>
+          <p id="workspace-description">原工作台全部题目已内置，打开就能刷，不用导入。导入「一页纸做题备份」后可切换到只看我的错题。答案在提交前保持隐藏。</p>
         </div>
         <div class="workspace-tools">
+          <button class="subtle-button mode-button active" id="mode-all-button" type="button" aria-pressed="true">全部题目</button>
+          <button class="subtle-button mode-button" id="mode-wrong-button" type="button" aria-pressed="false">我的错题（未导入）</button>
           <button class="subtle-button" id="import-source-button" type="button">导入原工作台备份</button>
           <button class="subtle-button" id="import-progress-button" type="button">导入本页复习记录</button>
           <button class="subtle-button" id="export-button-secondary" type="button">导出复习记录</button>
@@ -104,14 +106,14 @@
         <aside class="subject-sidebar" aria-label="学科和专题">
           <div class="sidebar-title">学科 / 专题 <span id="sidebar-total"></span></div>
           <div id="subject-tree"></div>
-          <div class="sidebar-footnote">题目来自一页纸公开题库。导入的原工作台记录和本页重做记录只保存在此浏览器，可通过按钮导出复习记录。</div>
+          <div class="sidebar-footnote">题目来自一页纸原工作台公开题库，全部题目已内置。导入的原工作台记录和本页重做记录只保存在此浏览器，可通过按钮导出复习记录。</div>
         </aside>
 
         <div class="study-main">
           <div class="filterbar">
             <label class="search-wrap">
               <span aria-hidden="true">⌕</span>
-              <input id="search-input" type="search" placeholder="搜索题号、题干、知识点" autocomplete="off" aria-label="搜索错题">
+              <input id="search-input" type="search" placeholder="搜索题号、题干、知识点" autocomplete="off" aria-label="搜索题目">
             </label>
             <label class="select-wrap">
               <span>专题</span>
@@ -146,7 +148,7 @@
           <div class="current-path" id="current-path"></div>
           <div class="content-grid">
             <div class="question-list-panel">
-              <div class="panel-heading"><strong>错题列表</strong><span id="result-count">—</span></div>
+              <div class="panel-heading"><strong id="question-list-title">题目列表</strong><span id="result-count">—</span></div>
               <div id="question-list" class="question-list" role="listbox" aria-label="错题列表"></div>
             </div>
             <article class="question-panel" id="question-panel" aria-live="polite"></article>
@@ -156,7 +158,7 @@
     </section>
   </main>
 
-  <footer class="footer"><span>我的错题一页纸</span><span>初始错题 0 道 · 导入原工作台备份开始复习</span></footer>
+  <footer class="footer"><span>我的错题一页纸</span><span>全部题目已内置 · 导入备份可只看错题</span></footer>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>
 </html>
