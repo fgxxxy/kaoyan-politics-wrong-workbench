@@ -33,3 +33,5 @@ button[hidden]{display:none!important}
 .mode-button.active{background:var(--mint);border-color:#bde6da;color:var(--teal-deep)}
 .question-more{width:100%;border:1px dashed #cbdcd0;background:#fbfdfc;border-radius:11px;padding:13px;margin:6px 0 2px;color:var(--teal-deep);font-size:12px;font-weight:700}
 .question-more:hover{border-color:#89cbba;background:#f4faf7}
+.dati-question{font-size:16px;line-height:1.85;font-weight:650;margin:0 0 14px;white-space:pre-wrap}
+.dati-answer p{line-height:1.9;margin:0 0 14px;white-space:pre-wrap}

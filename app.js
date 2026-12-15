@@ -9,6 +9,8 @@
   const wrongQuestions = data.questions;
   let allQuestions = [];
   let xiaoQuestions = [];
+  let datiQuestions = [];
+  const datiRevealed = new Set();
   let questions = [];
   const catalog = data.catalog || {};
   const knowledgeById = new Map((data.knowledgePoints || []).map(point => [point.id, point]));
@@ -87,16 +89,45 @@
     wrongQuestions.length = 0;
     wrongQuestions.push(...allQuestions.filter(question => question.isWrong));
     xiaoQuestions = allQuestions.filter(question => question.suite);
+    datiQuestions = (window.XIAO4_DATI || []).map((item, index) => {
+      const question = {
+        id: `dati-${item.suite}-${item.number}`,
+        label: `${item.suite} ${item.number} ${item.subject}`,
+        kind: '分析题',
+        sourceType: '肖四大题',
+        part: item.suite,
+        theme: item.subject,
+        point: `${item.number} ${item.subject}`,
+        stem: item.questions.join('\n'),
+        options: [],
+        answer: '',
+        explanation: item.answers.join('\n'),
+        knowledge: [],
+        suite: null,
+        dati: item,
+        isWrong: false,
+        previousAnswer: '',
+        previousWrongCount: 0,
+        previousRightCount: 0,
+        lastAttemptAt: null,
+        oldNote: '',
+        order: [9, index, item.number],
+      };
+      byId.set(question.id, question);
+      return question;
+    });
     questions = modeQuestions();
   }
   function modeQuestions() {
     if (state.mode === 'wrong') return wrongQuestions;
     if (state.mode === 'xiao4') return xiaoQuestions;
+    if (state.mode === 'dati') return datiQuestions;
     return allQuestions;
   }
   function modeLabel() {
     if (state.mode === 'wrong') return '全部错题';
     if (state.mode === 'xiao4') return '肖爷爷四套卷';
+    if (state.mode === 'dati') return '肖四大题 20';
     return '全部题目';
   }
   function questionCards(q) {
@@ -119,29 +150,35 @@
     const reviewed = questions.filter(q => attemptCount(q) > 0).length;
     const mastered = questions.filter(q => statusOf(q) === 'correct').length;
     $('#hero-wrong').textContent = questions.length;
-    $('#hero-wrong-label').textContent = state.mode === 'wrong' ? '当前错题' : state.mode === 'xiao4' ? '肖爷爷四套卷' : '全部题目';
+    $('#hero-wrong-label').textContent = state.mode === 'wrong' ? '当前错题' : state.mode === 'xiao4' ? '肖爷爷四套卷' : state.mode === 'dati' ? '肖四大题' : '全部题目';
     $('#hero-reviewed').textContent = reviewed;
     $('#hero-mastered').textContent = mastered;
     $('#sidebar-total').textContent = questions.length;
     const modeAllButton = $('#mode-all-button');
     const modeWrongButton = $('#mode-wrong-button');
     const modeXiaoButton = $('#mode-xiao4-button');
+    const modeDatiButton = $('#mode-dati-button');
     modeAllButton.textContent = `全部题目 ${allQuestions.length}`;
     modeWrongButton.textContent = source ? `我的错题 ${wrongQuestions.length}` : '我的错题（未导入）';
     modeXiaoButton.textContent = `肖爷爷四套卷 ${xiaoQuestions.length}`;
+    modeDatiButton.textContent = `肖四大题 ${datiQuestions.length}`;
     modeAllButton.classList.toggle('active', state.mode === 'all');
     modeWrongButton.classList.toggle('active', state.mode === 'wrong');
     modeXiaoButton.classList.toggle('active', state.mode === 'xiao4');
+    modeDatiButton.classList.toggle('active', state.mode === 'dati');
     modeAllButton.setAttribute('aria-pressed', state.mode === 'all');
     modeWrongButton.setAttribute('aria-pressed', state.mode === 'wrong');
     modeXiaoButton.setAttribute('aria-pressed', state.mode === 'xiao4');
-    $('#workspace-title').textContent = state.mode === 'wrong' ? '按知识点重做错题' : state.mode === 'xiao4' ? '肖爷爷四套卷' : '全部题目';
+    modeDatiButton.setAttribute('aria-pressed', state.mode === 'dati');
+    $('#workspace-title').textContent = state.mode === 'wrong' ? '按知识点重做错题' : state.mode === 'xiao4' ? '肖爷爷四套卷' : state.mode === 'dati' ? '肖四大题 20' : '全部题目';
     $('#workspace-description').textContent = state.mode === 'wrong'
       ? '只显示原工作台备份中当前状态为错题的题目。答案在提交前保持隐藏，提交后可看原答与解析。'
       : state.mode === 'xiao4'
         ? '只显示肖爷爷四套卷的题目，左侧可按第 1–4 套分开刷。答案在提交前保持隐藏，提交后看解析。'
-        : '原工作台全部题目已内置，打开就能刷，不用导入。导入「一页纸做题备份」后可切换到只看我的错题。答案在提交前保持隐藏。';
-    $('#question-list-title').textContent = state.mode === 'wrong' ? '错题列表' : state.mode === 'xiao4' ? '肖爷爷四套卷列表' : '题目列表';
+        : state.mode === 'dati'
+          ? '肖秀荣四套卷 20 道分析题（每套 34–38 题），左侧可按卷一至卷四和学科筛选。设问完整显示，答案默认隐藏，点「看答案」展开自测。'
+          : '原工作台全部题目已内置，打开就能刷，不用导入。导入「一页纸做题备份」后可切换到只看我的错题。答案在提交前保持隐藏。';
+    $('#question-list-title').textContent = state.mode === 'wrong' ? '错题列表' : state.mode === 'xiao4' ? '肖爷爷四套卷列表' : state.mode === 'dati' ? '肖四大题列表' : '题目列表';
     const wrongOnlyButton = $('#wrong-only-button');
     const focusWrongCount = questions.filter(isFocusWrong).length;
     wrongOnlyButton.textContent = `只看错题 ${focusWrongCount}`;
@@ -212,7 +249,7 @@
     if (state.kind === 'single' && isMulti(q)) return false;
     if (state.kind === 'multi' && !isMulti(q)) return false;
     if (state.search) {
-      const haystack = [q.label, q.stem, q.part, q.theme, q.point, ...q.options.map(option => option.text), ...q.knowledge.flatMap(card => [card.part, card.theme, card.point])].join(' ').toLocaleLowerCase('zh-CN');
+      const haystack = [q.label, q.stem, q.dati ? q.explanation : '', q.part, q.theme, q.point, ...q.options.map(option => option.text), ...q.knowledge.flatMap(card => [card.part, card.theme, card.point])].join(' ').toLocaleLowerCase('zh-CN');
       if (!haystack.includes(state.search)) return false;
     }
     return true;
@@ -241,7 +278,7 @@
     $('#question-list').innerHTML = visible.length ? shown.map(q => {
       const status = statusOf(q);
       const count = attemptCount(q);
-      return `<button class="question-item ${state.selectedId === q.id ? 'active' : ''}" type="button" role="option" aria-selected="${state.selectedId === q.id}" data-id="${esc(q.id)}"><div class="question-item-top"><strong>${esc(q.label)}</strong><span>${q.isWrong ? '错题 · ' : ''}${isMulti(q) ? '多选' : '单选'}</span></div><div class="question-item-title">${esc(q.stem)}</div><div class="question-item-bottom"><i class="status-dot ${status}"></i><span class="question-item-status">${statusText[status]} · ${esc(state.mode === 'xiao4' && q.suite ? q.suite : q.point)}</span>${count ? `<span class="question-item-attempts">重做 ${count} 次</span>` : ''}</div></button>`;
+      return `<button class="question-item ${state.selectedId === q.id ? 'active' : ''}" type="button" role="option" aria-selected="${state.selectedId === q.id}" data-id="${esc(q.id)}"><div class="question-item-top"><strong>${esc(q.label)}</strong><span>${q.isWrong ? '错题 · ' : ''}${q.dati ? '大题' : isMulti(q) ? '多选' : '单选'}</span></div><div class="question-item-title">${esc(q.stem)}</div><div class="question-item-bottom"><i class="status-dot ${status}"></i><span class="question-item-status">${statusText[status]} · ${esc(state.mode === 'xiao4' && q.suite ? q.suite : q.point)}</span>${count ? `<span class="question-item-attempts">重做 ${count} 次</span>` : ''}</div></button>`;
     }).join('') + (visible.length > shown.length ? `<button class="question-more" type="button" data-action="more">加载更多（已显示 ${shown.length} / ${visible.length}）</button>` : '') : `<div class="empty-list">${state.mode === 'wrong' && !source ? '还没导入错题记录。<br>导入原工作台备份后，这里只显示你的错题。' : state.wrongOnly ? '当前范围还没有错题。<br>导入原工作台备份，或先做一遍题目，做错的会自动出现在这里。' : '没有符合条件的题目。<br>试试清空搜索或切换筛选条件。'}</div>`;
     renderQuestion();
   }
@@ -293,6 +330,14 @@
       return;
     }
     const currentIndex = visible.findIndex(item => item.id === q.id);
+    if (q.dati) {
+      const showDatiAnswer = datiRevealed.has(q.id);
+      const datiNav = `<div class="question-nav"><button class="nav-button" type="button" data-action="previous" ${currentIndex <= 0 ? 'disabled' : ''}>← 上一题</button><span class="answer-hint">${currentIndex + 1} / ${visible.length}</span><button class="next-button" type="button" data-action="next" ${currentIndex < 0 || currentIndex >= visible.length - 1 ? 'disabled' : ''}>下一题 →</button></div>`;
+      const datiQuestionsHtml = q.dati.questions.map(question => `<p class="dati-question">${esc(question)}</p>`).join('');
+      const datiAnswersHtml = showDatiAnswer ? `<section class="analysis-block dati-answer"><h3>参考答案（背诵稿）</h3>${q.dati.answers.map((answer, index) => `<p><strong>（${index + 1}）</strong>${esc(answer)}</p>`).join('')}</section>` : '';
+      panel.innerHTML = `<div class="question-meta"><span class="micro-tag">${esc(q.label)}</span><span class="micro-tag kind">分析题</span><span class="micro-tag">肖四大题</span><span class="question-number">第 ${currentIndex + 1} / ${visible.length} 道</span></div><p class="question-path">肖四大题 / ${esc(q.dati.suite)} / ${esc(q.dati.subject)}</p><h3 class="question-stem">${esc(q.dati.suite)} · 第 ${q.dati.number} 题（${esc(q.dati.subject)}）</h3>${datiQuestionsHtml}<div class="answer-actions"><button class="submit-button" type="button" data-action="toggle-dati-answer" aria-expanded="${showDatiAnswer}">${showDatiAnswer ? '收起答案' : '看答案'}</button><span class="answer-hint">${showDatiAnswer ? '对照答案检查背诵' : '先自己默背，再点开核对'}</span></div>${datiAnswersHtml}${datiNav}`;
+      return;
+    }
     const draft = drafts.get(q.id) || new Set();
     const showAnswer = revealed.has(q.id);
     const localAttempts = progress[q.id]?.attempts || [];
@@ -331,6 +376,7 @@
   }
 
   function grade() {
+    if (state.mode === 'dati') return;
     const q = byId.get(state.selectedId);
     const draft = drafts.get(q.id);
     if (!draft?.size || revealed.has(q.id)) return;
@@ -465,8 +511,10 @@
   $('#mode-all-button').addEventListener('click', () => setMode('all'));
   $('#mode-wrong-button').addEventListener('click', () => setMode('wrong'));
   $('#mode-xiao4-button').addEventListener('click', () => setMode('xiao4'));
+  $('#mode-dati-button').addEventListener('click', () => setMode('dati'));
   $('#wrong-only-button').addEventListener('click', () => {
     if (state.mode === 'wrong') { toast('已经只看错题了'); return; }
+    if (state.mode === 'dati') { toast('肖四大题模式不适用只看错题'); return; }
     state.wrongOnly = !state.wrongOnly;
     state.listLimit = 200;
     renderStats(); renderPath(); renderList();
@@ -505,6 +553,7 @@
       drafts.set(q.id, draft); renderQuestion(); return;
     }
     const action = event.target.closest('button[data-action]')?.dataset.action;
+    if (action === 'toggle-dati-answer') { if (datiRevealed.has(state.selectedId)) datiRevealed.delete(state.selectedId); else datiRevealed.add(state.selectedId); renderQuestion(); }
     if (action === 'submit') grade();
     if (action === 'retry') { revealed.delete(state.selectedId); drafts.delete(state.selectedId); renderQuestion(); $('#question-panel').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     if (action === 'previous') navigate(-1);
