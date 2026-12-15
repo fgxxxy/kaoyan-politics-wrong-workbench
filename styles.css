@@ -35,3 +35,11 @@ button[hidden]{display:none!important}
 .question-more:hover{border-color:#89cbba;background:#f4faf7}
 .dati-question{font-size:16px;line-height:1.85;font-weight:650;margin:0 0 14px;white-space:pre-wrap}
 .dati-answer p{line-height:1.9;margin:0 0 14px;white-space:pre-wrap}
+
+.dati-material{background:#f8faf8;border:1px solid var(--line);border-radius:11px;padding:clamp(14px,2.2vw,22px);overflow-wrap:anywhere}
+.dati-material h4,.dati-prompts h4{margin:0 0 12px;color:var(--teal-deep);font-size:14px}
+.dati-material h5{margin:18px 0 6px;font-size:14px;line-height:1.7}
+.dati-material p{margin:0 0 10px;font-size:15px;line-height:1.85;white-space:pre-wrap}
+.dati-material .dati-citation{color:#657169;font-size:13px}
+.dati-material p:last-child,.dati-prompts p:last-child{margin-bottom:0}
+.dati-prompts{margin-top:23px;overflow-wrap:anywhere}

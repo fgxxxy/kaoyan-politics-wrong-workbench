@@ -333,11 +333,19 @@
     if (q.dati) {
       const showDatiAnswer = datiRevealed.has(q.id);
       const datiNav = `<div class="question-nav"><button class="nav-button" type="button" data-action="previous" ${currentIndex <= 0 ? 'disabled' : ''}>← 上一题</button><span class="answer-hint">${currentIndex + 1} / ${visible.length}</span><button class="next-button" type="button" data-action="next" ${currentIndex < 0 || currentIndex >= visible.length - 1 ? 'disabled' : ''}>下一题 →</button></div>`;
+      const datiMaterialHtml = (q.dati.material || []).map(({ kind, text }) => {
+        if (kind === 'material') return `<h5>${esc(text)}</h5>`;
+        const paragraphClass = kind === 'citation' ? ' class="dati-citation"' : '';
+        return `<p${paragraphClass}>${esc(text)}</p>`;
+      }).join('');
       const datiQuestionsHtml = q.dati.questions.map(question => `<p class="dati-question">${esc(question)}</p>`).join('');
       const datiSourceUrls = { '卷一': 'https://bu.cnies.org/posts/graduate-entrance/politics/2027-xiao4/shijuan/paper-01/', '卷二': 'https://bu.cnies.org/posts/graduate-entrance/politics/2027-xiao4/shijuan/paper-02/', '卷三': 'https://bu.cnies.org/posts/graduate-entrance/politics/2027-xiao4/shijuan/paper-03/', '卷四': 'https://bu.cnies.org/posts/graduate-entrance/politics/2027-xiao4/shijuan/paper-04/' };
-      const datiSourceLink = datiSourceUrls[q.dati.suite] ? `<a class="nav-button dati-source-link" href="${datiSourceUrls[q.dati.suite]}" target="_blank" rel="noopener">看原题材料 ↗</a>` : '';
+      const datiSourceLink = datiSourceUrls[q.dati.suite] ? `<a class="nav-button dati-source-link" href="${datiSourceUrls[q.dati.suite]}" target="_blank" rel="noopener">查看整套试卷 ↗</a>` : '';
       const datiAnswersHtml = showDatiAnswer ? `<section class="analysis-block dati-answer"><h3>参考答案（背诵稿）</h3>${q.dati.answers.map((answer, index) => `<p><strong>（${index + 1}）</strong>${esc(answer)}</p>`).join('')}</section>` : '';
-      panel.innerHTML = `<div class="question-meta"><span class="micro-tag">${esc(q.label)}</span><span class="micro-tag kind">分析题</span><span class="micro-tag">肖四大题</span><span class="question-number">第 ${currentIndex + 1} / ${visible.length} 道</span></div><p class="question-path">肖四大题 / ${esc(q.dati.suite)} / ${esc(q.dati.subject)}</p><h3 class="question-stem">${esc(q.dati.suite)} · 第 ${q.dati.number} 题（${esc(q.dati.subject)}）</h3>${datiQuestionsHtml}<div class="answer-actions"><button class="submit-button" type="button" data-action="toggle-dati-answer" aria-expanded="${showDatiAnswer}">${showDatiAnswer ? '收起答案' : '看答案'}</button><span class="answer-hint">${showDatiAnswer ? '对照答案检查背诵' : '先自己默背，再点开核对'}</span>${datiSourceLink}</div>${datiAnswersHtml}${datiNav}`;
+      panel.innerHTML = `<div class="question-meta"><span class="micro-tag">${esc(q.label)}</span><span class="micro-tag kind">分析题</span><span class="micro-tag">肖四大题</span><span class="question-number">第 ${currentIndex + 1} / ${visible.length} 道</span></div><p class="question-path">肖四大题 / ${esc(q.dati.suite)} / ${esc(q.dati.subject)}</p><h3 class="question-stem">${esc(q.dati.suite)} · 第 ${q.dati.number} 题（${esc(q.dati.subject)}）</h3>
+        ${datiMaterialHtml ? `<section class="dati-material"><h4>原题材料</h4>${datiMaterialHtml}</section>` : ''}
+        <section class="dati-prompts"><h4>原卷设问</h4>${datiQuestionsHtml}</section>
+        <div class="answer-actions"><button class="submit-button" type="button" data-action="toggle-dati-answer" aria-expanded="${showDatiAnswer}">${showDatiAnswer ? '收起答案' : '看答案'}</button><span class="answer-hint">${showDatiAnswer ? '对照答案检查背诵' : '先自己默背，再点开核对'}</span>${datiSourceLink}</div>${datiAnswersHtml}${datiNav}`;
       return;
     }
     const draft = drafts.get(q.id) || new Set();
